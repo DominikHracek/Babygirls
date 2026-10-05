@@ -6,6 +6,8 @@
 #include <string.h>
 
 typedef enum {
+    KW_0,
+    
     KW_def,
     KW_do,
     KW_Double,
@@ -28,12 +30,13 @@ typedef enum {
     KW_for,
     KW_List,
     KW_match,
-    KW_type,
+    KW_type
 
-    KW_0
 } tKeyword;
 
 typedef enum {
+    T_0,
+
     T_KEY_WORD,
     T_IDENTIFIER,
     T_INTEGER,
@@ -63,9 +66,8 @@ typedef enum {
     T_SEMICOLON,
     T_COLON,
     T_DOT,
-    T_AT,
+    T_AT
 
-    T_0
 } tType;
 
 typedef struct Token {
