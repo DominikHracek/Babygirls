@@ -1,3 +1,9 @@
+/**
+* @file scnanner.h
+* @author Veronika Cerna  <xcernav00>
+* @brief Hlavickovy soubor pro program lexikalniho analyzatoru jazyka IFJ26
+*/
+
 #ifndef SCANNER_H
 #define SCANNER_H
 
@@ -5,9 +11,14 @@
 #include <stdlib.h>
 #include <string.h>
 
+
+/**
+* @brief Pomocnny enum pro identifikci klicovych slov. Zakladni nastaveni KW_,
+* pokud se nejedna o token klicoveho slova.
+*/
 typedef enum {
     KW_0,
-    
+    /*zakladni zadani*/
     KW_def,
     KW_do,
     KW_Double,
@@ -22,7 +33,7 @@ typedef enum {
     KW_val,
     KW_var,
     KW_while,
-    // pro rozsireni
+    /*rozsireni*/ 
     KW_Boolean,
     KW_case,
     KW_class,
@@ -34,6 +45,9 @@ typedef enum {
 
 } tKeyword;
 
+/**
+* @brief Druhy tokenu
+*/
 typedef enum {
     T_0,
 
@@ -42,51 +56,84 @@ typedef enum {
     T_INTEGER,
     T_DOUBLE,
     T_STRING,
-    T_EOF,
-    T_LF,            // konec logickeho radku
-    T_INDENT,        // zacatek odsazeneho bloku
-    T_DEDENT,        // konec odszeneho bloku 
+    T_EOF,              ///< konec souboru
+    T_LF,               ///< konec logickeho radku
+    T_INDENT,           ///< zacatek odsazeneho bloku
+    T_DEDENT,           ///< konec odsazeneho bloku
 
-    T_LEFT_PAREN,    
-    T_RIGHT_PAREN,  
+    T_LEFT_PAREN,       ///< (
+    T_RIGHT_PAREN,      ///< )
+ 
+    T_MULTIPLY,         ///< *
+    T_DIVIDED,          ///< /
+    T_PLUS,             ///< +
+    T_MINUS,            ///< -
+    T_LESS,             ///< <
+    T_LESS_EQUAL,       ///< <=
+    T_GREATER,          ///< >
+    T_GREATER_EQUAL,    ///< >=
+    T_EQUALS,           ///< =
+    T_IS_EQUAL,         ///< ==
+    T_IS_NOT_EQUAL,     ///< !=
+ 
+    T_COMMA,            ///< ,
+    T_SEMICOLON,        ///< ;
+    T_COLON,            ///< :
+    T_DOT,              ///< .
+    T_AT                ///< @
 
-    T_MULTIPLY,
-    T_DIVIDED,      
-    T_PLUS,
-    T_MINUS,
-    T_LESS,
-    T_LESS_EQUAL,
-    T_GREATER,
-    T_GREATER_EQUAL,
-    T_IS_EQUAL,      
-    T_IS_NOT_EQUAL,  
-    T_EQUALS,        
-
-    T_COMMA,
-    T_SEMICOLON,
-    T_COLON,
-    T_DOT,
-    T_AT
 
 } tType;
-
+/**
+* @brief Struktura jednotliveho tokenu ktery je vracen scannerem
+*/
 typedef struct Token {
-    tType type;
-    tKeyword keyword;
-    char *value;     
-    int line;         
-    size_t length;
-    size_t capacity;
+    tType type; ///< typ tokenu
+    tKeyword keyword; ///< druh klicoveho slova
+    char *value;///< text tokenu
+    int line;///< radek na kterem se token nachazi         
+    size_t length; ///<pocet znaku ve textu tokenu
+    size_t capacity; ///< velikost alokovaneho pole pro value (v bajtech)
 } Token;
 
+/** 
+* @brief Inicializace tokenu a nastaveni typu tokenu na T_0, KW_0 a prazdnou valu
+* @param Token token pro inicializaci
+*/
 void init_token(Token *token);
+
+/**
+* @brief Pridani znaku na konec, valu, ppopripade zvetesni kapacity valu
+* @param Token token do jehoz value ze znak prida
+* @param char c znak ktery se prida 
+*/
 void add_char(Token *token, char c);
+
+/**
+* @brief Uvolneni pameti tokenu
+* @param Token token pro vuolneni
+*/
 void free_token(Token *token);
+
+/**
+* @brief Zjisti, jestli se jedna o klicove slovo nebo identifkator
+* @param str Text identifikatoru
+* @return Odpovidajici klicove slovo */
 tKeyword match_kw(const char *str);
 
+/**
+* @brief Ohlasi lexikalni chyby a ukonci program
+* Vypise zpravu na stderr, pripadne uvolni token a zavola exit err
+* @param Token tokenk uvolneni, nebo NULL
+* @param line Cislo radku kde chyba nastala */
 void lex_error(Token *token, int line);
 
-// Vrati 0 a naplni token. Volajici musi token po pouziti uvolnit pomoci free_token().
+/**
+* @brief Nacteni dalsiho tokenu ze standardniho vstupu
+* 1 volani == 1 token
+* @param Token token
+* @return int  0 indikujici uspesne probehnuti funkce
+*/
 int get_next_token(Token *token);
 
 #endif
