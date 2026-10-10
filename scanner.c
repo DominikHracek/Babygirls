@@ -1,34 +1,50 @@
+/**
+* @file scanner.c
+* @author Veronika Cerna <xcernav00>
+* @brief Implementace lexikalniho analyzatoru jazyka IFJ26
+* ccanner je rozdelen do dvou fazi: 
+* first_next_token stavovy automat ktery cte znaky a sklada tokeny
+* get_next_token hlavni funkce, ktera obaluje vysledek stvoveho automatu a z odsazeni vytvari rokeny
+*/
 #include "scanner.h"
 #include "errors.h"
 #include <ctype.h>
 
+/** 
+* @brief Stavy konecneho automatu 
+*/
 typedef enum {
-    STATE_START,
-    STATE_INTEGER,
-    STATE_DOUBLE,
-    STATE_EXP_START,
-    STATE_EXP_SIGN,
-    STATE_EXP_DIGITS,
-    STATE_IDENTIFIER,
-    STATE_STRING,
-    STATE_STRING_ESC,
-    STATE_BLOCK_STRING,
-    STATE_DIVIDED,
-    STATE_LESS,
-    STATE_GREATER,
-    STATE_EQUALS,
-    STATE_BANG,
-    STATE_LINE_COM,
-    STATE_BLOCK_COM
+    STATE_START, ///< pocatecni stav
+    STATE_INTEGER, ///< cislice celociselne casti
+    STATE_DOUBLE, ///< cislice desetinne casti
+    STATE_EXP_START, ///< precteno e/E,
+    STATE_EXP_SIGN, ///< precteno znamenko exponentu
+    STATE_EXP_DIGITS, ///< prectena cislice v exponentu
+    STATE_IDENTIFIER, ///< identifikator/ klicove slovo
+    STATE_STRING, ///< obycejny retezec "..."
+    STATE_STRING_ESC, ///< za zpetnym lomitkem v retezci
+    STATE_BLOCK_STRING, ///< viceradkovy retezec """..."""
+    STATE_DIVIDED, ///< precteno /
+    STATE_LESS, ///< precteno <
+    STATE_GREATER, ///< precteno > 
+    STATE_EQUALS, ///< precteno =
+    STATE_BANG, ///< precteno !
+    STATE_LINE_COM, ///< radkovy komentar //
+    STATE_BLOCK_COM ///< blokovy komentar
 } state;
 
 //OSETRENI CTENI VSTUPU//////////////////////////////////////////////////////////////////
 
 //LIFO zasobnik
-static int line_cnt = 1;
-static int pb[8]; // nastavim standardni pushback buffer na 8 znaku
-static int pb_count = 0; // aktualni pocet znaku v pb
+static int line_cnt = 1; ///< cislo akutalniho radku
+static int pb[8]; ///< pushback buffer pro vracene znaky
+static int pb_count = 0; ///< aktualni pocet znaku v pb
 
+/**
+* @brief Nacteni dalsiho znaku, nedrive z pushback buffer (pokud lze), pote ze stdin
+* Pri nacteni '\n' zvysi line_cnt
+* @return Nacteny znak
+ */
 static int next_char(void){
     int c = (pb_count > 0) ? pb[--pb_count] : fgetc(stdin); //pokud neco je v pb vezmu odtamtud jinak z stdin
     if(c == '\n'){
@@ -37,6 +53,11 @@ static int next_char(void){
     return c;
 }
 
+/**
+* @brief Vrati znak zpet do pushback bufferu aby nebyl cten znovu next_chat() 
+* EOF se nevraci. Pri vrceni'\n' se line_cnt snizi. VIce znaku se vraci opacne nez byly cteny 
+* @param c Vraceny znak
+*/
 static void return_char(int c){
     if(c == EOF){
         return;
@@ -51,6 +72,11 @@ static void return_char(int c){
 
 //TOKENY A CHYBY////////////////////////////////////////////////////////
 
+/** 
+* @brief Inicializace tokenu, nastaveni neutralniho typu, klicoveho slova, prazdna valu, kapacita 8
+* Pri selhani alokace vypise error a konci program
+* @param token Token k inicializaci
+*/
 void init_token(Token *token){
     token->type = T_0;
     token->keyword = KW_0;
@@ -65,6 +91,11 @@ void init_token(Token *token){
     token->value[0] = '\0';
 }
 
+/**
+* @brief Prida znak na konec valu, pokud neni misto je zdvojnasobena kapacita
+* Pri selhani alokace vypise error a konci program
+* @param token Token do jehoz value se pridava znak
+* @param c Pridavany znak */
 void add_char(Token *token, char c){
     if(token->length + 1 >= token->capacity){
         size_t new_cap = token->capacity * 2;
@@ -72,7 +103,7 @@ void add_char(Token *token, char c){
         if(tmp == NULL){
             free(token->value);
             fprintf(stderr, "Memory allocation failed\n");
-            exit(INTERNAL_ERROR); //zase to stejny
+            exit(INTERNAL_ERROR);
         }
         token->value = tmp;
         token->capacity = new_cap;
@@ -81,6 +112,10 @@ void add_char(Token *token, char c){
     token->value[token->length] = '\0';
 }
 
+/** 
+* @brief Uvolneni pameti tokenu
+* @param Token k uvolneni 
+*/
 void free_token(Token *token){
     free(token->value);
     token->value = NULL;
@@ -88,12 +123,21 @@ void free_token(Token *token){
     token->capacity = 0;
 }
 
-//kvuli komentaru, lespi nez uvolnit token kvuli pameti
+/**
+* @brief Vyprazdneni obsahu valu, ale ponechana alokovana pamet
+*/
+//kvuli komentarum, lespi nez uvolnit token kvuli pameti
 static void reset_token(Token *token){
     token->length = 0;
     token->value[0] = '\0';
 }
- //funkce kvuli vypsani a uvolneni
+
+/**
+* @brief Vypis lexikalni chyby na radku X  na stderr, uvolneni tokenu (pokud je)
+* a ukonceni programu
+* @param token Token k uvolneni
+* @param line Cislo radku na kterem nastala chyba
+*/
 void lex_error(Token *token, int line){
     fprintf(stderr, "Lexical error on line %d\n", line);
     if(token){
@@ -102,6 +146,11 @@ void lex_error(Token *token, int line){
     exit(LEXICAL_ANALYSIS_ERROR);
 }
 
+/**
+* @brief Zjisiteni zda je nalezeny identifikator klicovym slovem
+* @param str Text identifikatoru
+* @return Odpoidajici KW_, pokud nejde o klicove slovo zustava KW_0
+*/
 tKeyword match_kw(const char *str){
     if(strcmp(str, "def") == 0) return KW_def;
     if(strcmp(str, "do") == 0) return KW_do;
@@ -131,7 +180,11 @@ tKeyword match_kw(const char *str){
 
 //POMOCNE FUNKCE /////////////////////////////////////////////////////////////////////////////
 
-// po _ v v int musi byt cislo, _ nepridavame
+/**
+* @brief Zpracovani podtrzitka uvnitr cisla
+* Po _ musi nasledovat cislice, jinak nastava lexikalni chyba. Podrzitko do value npridavame  
+* @param t Rozpracovany token
+*/
 static void underscore_digit(Token *t){
     int n = next_char();
     if(!isdigit(n)) {
@@ -140,11 +193,15 @@ static void underscore_digit(Token *t){
     add_char(t, (char)n);
 }
 
-// po blokovem komentari s LF nesmi na radku nasledovat dalsi token
+/**
+* @brief Kontrola, co nasleduje za vieradkovym blokovym komentarem
+* Mohou nasledovat jen bile znaky, konec radku/souboru, radkovy komentar
+* @param t Rozpracovany token
+*/
 //pravidlo ze zadani
 static void check_rest_of_line(Token *t){
     int c;
-    while((c = next_char()) == ' ' || c == '\t' || c == '\r');
+    while((c = next_char()) == ' ' || c == '\t');
     if(c == '/'){
         int n = next_char();
         return_char(n);
@@ -161,6 +218,13 @@ static void check_rest_of_line(Token *t){
 
 //STAVOVY AUTOMAT////////////////////////////////////////////////////////////////////
 
+/**
+* @brief Nizkourovnovy scanner: precteni jednoho tokenu ze vstupu
+* Konecny automat preskakuje bile znaky a komentare, rozpozna identifikatory popr. klicova slova, cisla, retezce a operaorty
+* Neresi odsazeni
+* @param token Naplneny token, ktery je zde inicializovan
+* @return Int 0, chyby jsou hlaseny pres lex_error()
+*/
 static int first_next_token(Token *token){
     int c;
     int depth = 0;       // hloubka vnorenych blok kom
@@ -175,7 +239,7 @@ static int first_next_token(Token *token){
         switch(current_state){
 
         case STATE_START:
-            if(c == ' ' || c == '\r' || c == '\t'){
+            if(c == ' ' || c == '\t'){
                 break;                                  // white space
             }
             token->line = line_cnt - (c == '\n');       // radek zacatku tokenu
@@ -311,7 +375,7 @@ static int first_next_token(Token *token){
             }
             break;
 
- //CISLA/////////////////////////////////////////////////////////////////
+//CISLA/////////////////////////////////////////////////////////////////
 
         case STATE_INTEGER:
             if(isdigit(c)){
@@ -474,7 +538,7 @@ static int first_next_token(Token *token){
             }
             break;
 
-        //MAT. OPERATORY//////////////////////////////////////////////////////////////////////////////////
+ //MAT. OPERATORY//////////////////////////////////////////////////////////////////////////////////
 
         case STATE_DIVIDED:
             if(c == '/'){
@@ -533,7 +597,7 @@ static int first_next_token(Token *token){
             lex_error(token, line_cnt);   // !!!! ROZSIRENI BOOLTHEN
             break;
 
-//KOMETNY///////////////////////////////////////////////////////////////////////////
+//KOMETARE///////////////////////////////////////////////////////////////////////////
 
         case STATE_LINE_COM:
             if(c == '\n'){
@@ -585,21 +649,31 @@ static int first_next_token(Token *token){
 
 //INDENT DEDENT/////////////////////////////////////////////////////////////////////////
 
-#define MAX_INDENT 256
-static int indent_stack[MAX_INDENT] = {0};
-static int sp = 0;               // vrchol stacku
-static int pending_dedent = 0;
-static int paren_depth = 0;
-static int at_line_start = 1;
-static int last_was_lf = 1;      // 1 na zacatku => uvodni prazdne radky se zahodi
+#define MAX_INDENT 256 ///< maximalni hloubka zanoreni bloku
+static int indent_stack[MAX_INDENT] = {0}; ///< index vrcholu indent_stack
+static int sp = 0;               ///< index vrcholu indent_stack
+static int pending_dedent = 0; ///< kolik T_DEDENT je potreba vratit
+static int paren_depth = 0; ///< hloubka otevrenych zavorek (ignoruje se uvnitr LF)
+static int at_line_start = 1; ///< 1 = dalsi token je na zacatku logickeho radku
+static int last_was_lf = 1;    ///< 1 = posledni vraceny token byl T_LF; na zacatku 1 => uvodni prazdne radky se zahodi
 
+/**
+* @brief Vyrobeni tokenu, ktery neni primo ve vstupu
+* @param t Token, ktery je zde inicializovan
+* @param type Typ vytvoreneho tokenu
+*/
 static void make(Token *t, tType type){
     init_token(t);
     t->type = type;
     t->line = line_cnt;
 }
 
-//pocet mezer, -1 prazdny radek/komentar (preskocen), -2 EOF
+/**
+* @brief Precteni odsazeni na zacatku radku
+* Spocitani mezer, Prazdne radky/ radky pouze s komentarem preskakujeme
+* Prvni znak ktery neni mezera vrati zpet do vstupu
+* @return Pocet mezer, -1 pro prazdny radek, -2 pro konec souboru
+*/
 static int read_indent(void){
     int spaces = 0;
     int c;
@@ -610,8 +684,8 @@ static int read_indent(void){
         }
         else if(c == '\t'){
             lex_error(NULL, line_cnt);        // tabulator v odsazeni
-        } //anebo jeste proste to nebrat vubec 
-    }       //ale mozna ...
+        }
+    }      
 
     if(c == EOF){
         return -2;
@@ -633,6 +707,12 @@ static int read_indent(void){
     return spaces;
 }
 
+/**
+* @brief Zpracovani konce souboru
+* Kazde volani vrati jeden token v poradi T_LF (pokud posledni radek nekoncil novym radkem),
+* T_DEDENT, T_EOF 
+* @param token Vraceny token
+* @return Vzdy 0*/
 static int finish_eof(Token *token){
     if(!last_was_lf){
         last_was_lf = 1;
@@ -652,6 +732,16 @@ static int finish_eof(Token *token){
     return 0;
 }
 
+/**
+* @brief Nacteni dalsiho tokenu ze stdin
+* Nad surovy token z first_next_token() pridava I_INDENT/T_DEDENT 
+* podle zmeny odsazeni na zacatku logickeho radku
+* Slucovani vice T_LF za sebou do jednoho, ignorovani T_LF uvnitr zavorek, 
+* na konci souboru T_LF, potrebne T_DEDENT a nakonec T_EOF
+* Tabulator, uroven, ktera neni na zasobniku jsou lexikalni chyba
+* @param token Token Naplneny token, ktery musi volajici uvolnit pomoci free token
+* @return Vzdy 0 
+*/
 int get_next_token(Token *token){
     if(pending_dedent > 0){
         pending_dedent--;
