@@ -27,13 +27,36 @@ typedef enum {
     Unit,
 } DataType;
 
+typedef struct {
+    char *name;
+    DataType data_type;
+} FunctionArgument;
+
+typedef struct {
+    FunctionArgument *items;
+    int length;
+    int capacity;
+} FunctionArguments;
+
+typedef struct {
+    char *name;
+    FunctionArguments *args;
+    DataType *return_type;
+} FunctionSignature;
+
 typedef enum {
+    Function,
     Import,
 } AstPartTag;
 
 struct AstPart {
     AstPartTag tag;
     union {
+        struct {
+            FunctionSignature signature;
+            Ast body;
+        } Function;
+
         struct {
             char *name;
         } Import;
@@ -54,9 +77,15 @@ int peek_token(Parser *self, Token **token);
 
 int data_type_from_token(const Token *token, DataType *data_type);
 
+int function_arguments_push(FunctionArguments *self, FunctionArgument argument);
+
 void free_ast_vec(Ast *ast);
 
 void free_ast_part(AstPart *ast_part);
+
+void free_function_arguments(FunctionArguments *arguments);
+
+void free_function_signature(FunctionSignature *signature);
 
 int parse_unknown(Parser *self, Ast *ast);
 
