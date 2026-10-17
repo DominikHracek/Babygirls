@@ -5,8 +5,7 @@ int main(void) {
     if (init_parser(&parser) != 0) {
         return 1;
     }
-    Ast ast;
-    int status = parse(&parser, &ast);
+    int status = parse(&parser);
     free_parser(&parser);
     return status;
 }

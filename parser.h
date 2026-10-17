@@ -21,10 +21,10 @@ typedef struct {
 } Parser;
 
 typedef enum {
-    Int,
-    String,
-    Double,
-    Unit,
+    DataType_Int,
+    DataType_String,
+    DataType_Double,
+    DataType_Unit,
 } DataType;
 
 typedef struct {
@@ -45,8 +45,33 @@ typedef struct {
 } FunctionSignature;
 
 typedef enum {
+    DataTypeWithValue_Int,
+    DataTypeWithValue_String,
+    DataTypeWithValue_Double,
+    DataTypeWithValue_Unit,
+} DataTypeWithValueTag;
+
+typedef struct {
+    DataTypeWithValueTag tag;
+    union {
+        struct {
+            int value;
+        } Int;
+
+        struct {
+            char *value;
+        } String;
+
+        struct {
+            float value;
+        } Double;
+    };
+} DataTypeWithValue;
+
+typedef enum {
     Function,
     Import,
+    Variable,
 } AstPartTag;
 
 struct AstPart {
@@ -60,10 +85,16 @@ struct AstPart {
         struct {
             char *name;
         } Import;
+
+        struct {
+            int mut;
+            char *name;
+            DataTypeWithValue data_type;
+        } Variable;
     };
 };
 
-int parse(Parser *self, Ast *ast);
+int parse(Parser *self);
 
 void free_parser(Parser *self);
 
@@ -87,10 +118,23 @@ void free_function_arguments(FunctionArguments *arguments);
 
 void free_function_signature(FunctionSignature *signature);
 
-int parse_unknown(Parser *self, Ast *ast);
+int parse_unknown(Parser *self, Token *next, AstPart *ast_part);
 
 int parse_function(Parser *self, AstPart *ast_part);
 
 int parse_import(Parser *self, AstPart *ast_part);
+
+int parse_variable(Parser *self, int mut, AstPart *ast_part);
+
+int expect_token(Parser *self, tType type, Token *token);
+
+int expect_keyword(Parser *self, tKeyword keyword, Token *token);
+
+DataType data_type_from_data_type_with_value(const DataTypeWithValue *value);
+
+int data_type_with_value_from_token(Parser *self, const Token *token,
+                                    DataTypeWithValue *data_type);
+
+void free_data_type_with_value(DataTypeWithValue *data_type);
 
 #endif
