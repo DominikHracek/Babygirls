@@ -18,6 +18,7 @@ typedef struct {
     Token peeked;
     int peeked_status;
     int has_peeked;
+    short indent;
 } Parser;
 
 typedef enum {
@@ -99,6 +100,8 @@ int parse(Parser *self);
 void free_parser(Parser *self);
 
 int ast_push(Parser *self, AstPart astpart);
+
+int ast_vec_push(Ast *ast, AstPart ast_part);
 
 int init_parser(Parser *self);
 

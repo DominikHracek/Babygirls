@@ -16,6 +16,7 @@ int init_parser(Parser *self) {
     self->ast.capacity = 8;
     self->ast.parts = ast_part;
     self->has_peeked = 0;
+    self->indent = 0;
     return 0;
 }
 
@@ -40,6 +41,22 @@ int ast_push(Parser *self, AstPart astpart) {
     }
     self->ast.parts[self->ast.length] = astpart;
     self->ast.length += 1;
+    return 0;
+}
+
+int ast_vec_push(Ast *ast, AstPart ast_part) {
+    if (ast->length >= ast->capacity) {
+        int new_capacity = ast->capacity == 0 ? 8 : ast->capacity * 2;
+        AstPart *new_parts =
+            realloc(ast->parts, new_capacity * sizeof(AstPart));
+        if (new_parts == NULL) {
+            return 1;
+        }
+        ast->parts = new_parts;
+        ast->capacity = new_capacity;
+    }
+    ast->parts[ast->length] = ast_part;
+    ast->length += 1;
     return 0;
 }
 
@@ -241,6 +258,9 @@ int parse(Parser *self) {
         AstPart ast_part;
         int status = parse_unknown(self, &next, &ast_part);
         free_token(&next);
+        if (status == 2) {
+            continue;
+        }
         if (status != 0) {
             return 1;
         }
@@ -254,6 +274,14 @@ int parse(Parser *self) {
 
 int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
     switch (next->type) {
+    case T_LF:
+        return 2;
+    case T_INDENT:
+        self->indent += 1;
+        return 2;
+    case T_DEDENT:
+        self->indent -= 1;
+        return 2;
     case T_KEY_WORD:
         switch (next->keyword) {
         case KW_def:
@@ -310,6 +338,7 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
 }
 
 int parse_function(Parser *self, AstPart *ast_part) {
+    short start_indent = self->indent;
     Token fn_ident;
     if (expect_token(self, T_IDENTIFIER, &fn_ident) != 0) {
         return 1;
@@ -469,36 +498,40 @@ int parse_function(Parser *self, AstPart *ast_part) {
         *signature.args = args;
     }
 
-    Token body_token;
-    if (next_token(self, &body_token) != 0) {
-        free_function_signature(&signature);
-        return 1;
-    }
-    if (body_token.type == T_EOF) {
+    Ast body = {.parts = NULL, .length = 0, .capacity = 0};
+    while (start_indent > self->indent) {
+        Token body_token;
+        if (next_token(self, &body_token) != 0) {
+            free_ast_vec(&body);
+            free_function_signature(&signature);
+            return 1;
+        }
+        if (body_token.type == T_EOF) {
+            free_token(&body_token);
+            free_ast_vec(&body);
+            free_function_signature(&signature);
+            return 1;
+        }
+        AstPart function_body;
+        int body_status = parse_unknown(self, &body_token, &function_body);
         free_token(&body_token);
-        free_function_signature(&signature);
-        return 1;
-    }
-    AstPart body;
-    int body_status = parse_unknown(self, &body_token, &body);
-    free_token(&body_token);
-    if (body_status != 0) {
-        free_function_signature(&signature);
-        return 1;
+        if (body_status != 0) {
+            free_ast_vec(&body);
+            free_function_signature(&signature);
+            return 1;
+        }
+        if (ast_vec_push(&body, function_body) != 0) {
+            free_ast_part(&function_body);
+            free_ast_vec(&body);
+            free_function_signature(&signature);
+            return 1;
+        }
     }
 
     ast_part->tag = Function;
     ast_part->Function.signature = signature;
     // TODO: actually correctly parse the vec of the body
-    ast_part->Function.body.parts = malloc(sizeof(AstPart));
-    if (ast_part->Function.body.parts == NULL) {
-        free_ast_part(&body);
-        free_function_signature(&signature);
-        return 1;
-    }
-    ast_part->Function.body.parts[0] = body;
-    ast_part->Function.body.length = 1;
-    ast_part->Function.body.capacity = 1;
+    ast_part->Function.body = body;
     return 0;
 }
 
