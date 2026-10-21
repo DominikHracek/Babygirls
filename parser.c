@@ -1,6 +1,7 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+#include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
 #include <stdio.h>
@@ -17,11 +18,13 @@ int init_parser(Parser *self) {
     self->ast.parts = ast_part;
     self->has_peeked = 0;
     self->indent = 0;
+    self->hash_table = hashtable_new();
     return 0;
 }
 
 void free_parser(Parser *self) {
     free_ast_vec(&self->ast);
+    hashtable_free(&self->hash_table);
     if (self->has_peeked && self->peeked_status == 0) {
         free_token(&self->peeked);
     }
@@ -82,6 +85,138 @@ int peek_token(Parser *self, Token **token) {
     }
     *token = &self->peeked;
     return self->peeked_status;
+}
+
+int token_to_string(const Token *token, char **string) {
+    const char *text = NULL;
+    char number[32];
+    switch (token->type) {
+    case T_KEY_WORD:
+        switch (token->keyword) {
+        case KW_def:
+            text = "def";
+            break;
+        case KW_do:
+            text = "do";
+            break;
+        case KW_Double:
+            text = "double";
+            break;
+        case KW_else:
+            text = "else";
+            break;
+        case KW_if:
+            text = "if";
+            break;
+        case KW_import:
+            text = "import";
+            break;
+        case KW_Int:
+            text = "int";
+            break;
+        case KW_return:
+            text = "return";
+            break;
+        case KW_String:
+            text = "string";
+            break;
+        case KW_then:
+            text = "then";
+            break;
+        case KW_Unit:
+            text = "unit";
+            break;
+        case KW_val:
+            text = "val";
+            break;
+        case KW_var:
+            text = "var";
+            break;
+        case KW_while:
+            text = "while";
+            break;
+        default:
+            return 1;
+        }
+        break;
+    case T_IDENTIFIER:
+    case T_DOUBLE:
+    case T_STRING:
+        text = token->value;
+        break;
+    case T_INTEGER:
+        snprintf(number, sizeof(number), "%ld", strtol(token->value, NULL, 10));
+        text = number;
+        break;
+    case T_LEFT_PAREN:
+        text = "openParen";
+        break;
+    case T_RIGHT_PAREN:
+        text = "closeParen";
+        break;
+    case T_DOT:
+        text = "dot";
+        break;
+    case T_MULTIPLY:
+        text = "asterisk";
+        break;
+    case T_COLON:
+        text = "colon";
+        break;
+    case T_SEMICOLON:
+        text = "semicolon";
+        break;
+    case T_COMMA:
+        text = "comma";
+        break;
+    case T_MINUS:
+        text = "minus";
+        break;
+    case T_PLUS:
+        text = "plus";
+        break;
+    case T_EQUALS:
+        text = "equal";
+        break;
+    case T_GREATER:
+        text = "greaterThan";
+        break;
+    case T_LESS:
+        text = "lessThan";
+        break;
+    case T_AT:
+        text = "main";
+        break;
+    default:
+        return 1;
+    }
+    if (text == NULL) {
+        return 1;
+    }
+    *string = strdup(text);
+    if (*string == NULL) {
+        return 1;
+    }
+    return 0;
+}
+
+int token_equals(const Token *left, const Token *right) {
+    if (left->type != right->type) {
+        return 0;
+    }
+    switch (left->type) {
+    case T_KEY_WORD:
+        return left->keyword == right->keyword;
+    case T_IDENTIFIER:
+    case T_STRING:
+        return strcmp(left->value, right->value) == 0;
+    case T_INTEGER:
+        return strtol(left->value, NULL, 10) == strtol(right->value, NULL, 10);
+    case T_DOUBLE:
+        return strtof(left->value, NULL) == strtof(right->value, NULL);
+    default:
+        return 1;
+    }
 }
 
 int data_type_from_token(const Token *token, DataType *data_type) {

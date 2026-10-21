@@ -1,6 +1,7 @@
 #ifndef PARSER_H
 #define PARSER_H
 
+#include "hashtable.h"
 #include "scanner.h"
 #include <iso646.h>
 #include <stdlib.h>
@@ -19,6 +20,7 @@ typedef struct {
     int peeked_status;
     int has_peeked;
     short indent;
+    HashTable hash_table;
 } Parser;
 
 typedef enum {
@@ -108,6 +110,10 @@ int init_parser(Parser *self);
 int next_token(Parser *self, Token *token);
 
 int peek_token(Parser *self, Token **token);
+
+int token_to_string(const Token *token, char **string);
+
+int token_equals(const Token *left, const Token *right);
 
 int data_type_from_token(const Token *token, DataType *data_type);
 
