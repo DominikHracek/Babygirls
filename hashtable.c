@@ -1,12 +1,14 @@
+// strdup for clang requirement
+#define _POSIX_C_SOURCE 200809L
+
 #include "hashtable.h"
-#include "parser.h"
-#include "scanner.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define FNV_OFFSET_BASIS ((long)0xcbf29ce484222325ULL)
 #define FNV_PRIME ((long)0x100000001b3ULL)
+#define HASH_TABLE_SIZE (4096)
 
 /** https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function */
 typedef struct {
@@ -29,87 +31,101 @@ static void token_hasher_write(TokenHasher *self, unsigned char *bytes,
     }
 }
 
-static int token_hash(Token *key, TokenHasher *state) {
-    char *string;
-    if (token_to_string(key, &string) != 0) {
-        return 1;
-    }
-    token_hasher_write(state, (unsigned char *)string, strlen(string));
-    free(string);
-    return 0;
+static long hash_key(char *key) {
+    TokenHasher hasher = token_hasher_new();
+    token_hasher_write(&hasher, (unsigned char *)key, strlen(key));
+    return token_hasher_finish(&hasher);
+}
+
+static void free_identifier(Identifier *identifier) {
+    free(identifier->name);
+    free(identifier);
 }
 
 HashTable hashtable_new(void) {
     HashTable hashtable;
-    hashtable.items = NULL;
+    hashtable.items = malloc(HASH_TABLE_SIZE * sizeof(Identifier *));
     hashtable.length = 0;
-    hashtable.possible_states = 0;
+    hashtable.capacity = HASH_TABLE_SIZE;
     return hashtable;
 }
 
 void hashtable_free(HashTable *self) {
     for (size_t i = 0; i < self->length; i++) {
         if (self->items[i] != NULL) {
-            free_token(self->items[i]);
-            free(self->items[i]);
+            free_identifier(self->items[i]);
         }
     }
     free(self->items);
 }
 
-int hashtable_get(HashTable *self, Token *key, long *index) {
-    TokenHasher hasher = token_hasher_new();
-    if (token_hash(key, &hasher) != 0) {
-        return 1;
-    }
-    long hash = token_hasher_finish(&hasher);
-    if (self->possible_states == 0) {
-        fprintf(stderr,
-                "panicked: attempt to calculate the remainder with a divisor "
-                "of zero: %s:%d\n",
-                __FILE__, __LINE__);
-        abort();
-    }
-    long found_index = hash % self->possible_states;
+int hashtable_get(HashTable *self, char *key, long *index) {
+    long hash = hash_key(key);
+    long found_index = hash % HASH_TABLE_SIZE;
     while (found_index < self->length && self->items[found_index] != NULL &&
-           !(token_equals(self->items[found_index], key))) {
-        found_index = (found_index + 1) % self->possible_states;
+           strcmp(self->items[found_index]->name, key) != 0) {
+        found_index = (found_index + 1) % HASH_TABLE_SIZE;
     }
+
     *index = found_index;
-    return 0;
+    if (found_index < self->length) {
+        return 0;
+    }
+    return 1;
 }
 
-int hashtable_insert(HashTable *self, Token key) {
-    long index;
-    if (hashtable_get(self, &key, &index) != 0) {
-        return 1;
-    }
+short *hashtable_get_indent(HashTable *self, char *key) {
+    long found_index;
+    hashtable_get(self, key, &found_index);
+    size_t index = (size_t)found_index;
+
     if (index >= self->length) {
         fprintf(stderr,
                 "panicked: index out of bounds: the len is %zu but the index "
-                "is %llu: %s:%d\n",
-                self->length, (unsigned long long)index, __FILE__, __LINE__);
+                "is %zu: %s:%d\n",
+                self->length, index, __FILE__, __LINE__);
         abort();
     }
-    Token *entry = malloc(sizeof(Token));
-    if (entry == NULL) {
+    if (self->items[index] == NULL) {
+        return NULL;
+    }
+    return &self->items[index]->indent;
+}
+
+int hashtable_insert(HashTable *self, char *key, short indent) {
+    long found_index;
+    hashtable_get(self, key, &found_index);
+    size_t index = (size_t)found_index;
+
+    if (index >= self->length) {
+        fprintf(stderr,
+                "panicked: index out of bounds: the len is %zu but the index "
+                "is %zu: %s:%d\n",
+                self->length, index, __FILE__, __LINE__);
+        abort();
+    }
+    Identifier *identifier = malloc(sizeof(Identifier));
+    if (identifier == NULL) {
         return 1;
     }
-    *entry = key;
-    if (self->items[index] != NULL) {
-        free_token(self->items[index]);
-        free(self->items[index]);
+    identifier->name = strdup(key);
+    if (identifier->name == NULL) {
+        free(identifier);
+        return 1;
     }
-    self->items[index] = entry;
+    identifier->indent = indent;
+    if (self->items[index] != NULL) {
+        free_identifier(self->items[index]);
+    }
+    self->items[index] = identifier;
     return 0;
 }
 
-int hashtable_delete(HashTable *self, Token *key) {
+int hashtable_delete(HashTable *self, char *key) {
     long found_index;
-    if (hashtable_get(self, key, &found_index) != 0) {
-        return 1;
-    }
+    hashtable_get(self, key, &found_index);
     size_t index = (size_t)found_index;
+
     while (1) {
         if (index + 1 >= self->length) {
             fprintf(stderr,
@@ -118,14 +134,13 @@ int hashtable_delete(HashTable *self, Token *key) {
                     self->length, index + 1, __FILE__, __LINE__);
             abort();
         }
-        Token *next = self->items[index + 1];
+        Identifier *next = self->items[index + 1];
         self->items[index + 1] = NULL;
         if (next == NULL) {
             break;
         }
         if (self->items[index] != NULL) {
-            free_token(self->items[index]);
-            free(self->items[index]);
+            free_identifier(self->items[index]);
         }
         self->items[index] = next;
         index += 1;
@@ -138,8 +153,7 @@ int hashtable_delete(HashTable *self, Token *key) {
         abort();
     }
     if (self->items[index] != NULL) {
-        free_token(self->items[index]);
-        free(self->items[index]);
+        free_identifier(self->items[index]);
     }
     for (size_t i = index; i + 1 < self->length; i++) {
         self->items[i] = self->items[i + 1];

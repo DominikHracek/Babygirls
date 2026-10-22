@@ -1,24 +1,30 @@
 #ifndef HASHTABLE_H
 #define HASHTABLE_H
 
-#include "scanner.h"
 #include <stddef.h>
 #include <stdint.h>
 
 typedef struct {
-    Token **items;
+    char *name;
+    short indent;
+} Identifier;
+
+typedef struct {
+    Identifier **items;
     size_t length;
-    long possible_states;
+    size_t capacity;
 } HashTable;
 
 HashTable hashtable_new(void);
 
 void hashtable_free(HashTable *self);
 
-int hashtable_get(HashTable *self, Token *key, long *index);
+int hashtable_get(HashTable *self, char *key, long *index);
 
-int hashtable_insert(HashTable *self, Token key);
+short *hashtable_get_indent(HashTable *self, char *key);
 
-int hashtable_delete(HashTable *self, Token *key);
+int hashtable_insert(HashTable *self, char *key, short indent);
+
+int hashtable_delete(HashTable *self, char *key);
 
 #endif
