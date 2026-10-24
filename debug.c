@@ -1,0 +1,436 @@
+//! Disclosure
+//!
+//! This file was generated using an LLM - this comment is not, but the content
+//! of this file is. It is only used for debugging purposes
+
+#include "debug.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void pad(FILE *out, int level) {
+    for (int i = 0; i < level * 4; i++) {
+        fputc(' ', out);
+    }
+}
+
+void debug_int(FILE *out, int value, int indent) {
+    (void)indent;
+    fprintf(out, "%d", value);
+}
+
+void debug_str(FILE *out, const char *value, int indent) {
+    (void)indent;
+    fputc('"', out);
+    for (const unsigned char *p = (const unsigned char *)value; *p != '\0';
+         p++) {
+        switch (*p) {
+        case '"':
+            fputs("\\\"", out);
+            break;
+        case '\\':
+            fputs("\\\\", out);
+            break;
+        case '\n':
+            fputs("\\n", out);
+            break;
+        case '\r':
+            fputs("\\r", out);
+            break;
+        case '\t':
+            fputs("\\t", out);
+            break;
+        default:
+            if (*p < 0x20 || *p == 0x7f) {
+                fprintf(out, "\\u{%x}", *p);
+            } else {
+                fputc(*p, out);
+            }
+        }
+    }
+    fputc('"', out);
+}
+
+static void debug_f32(FILE *out, float value) {
+    char text[64];
+    for (int precision = 1; precision <= 9; precision++) {
+        snprintf(text, sizeof(text), "%.*g", precision, (double)value);
+        if (strtof(text, NULL) == value) {
+            break;
+        }
+    }
+    char *exponent = strchr(text, 'e');
+    if (exponent != NULL) {
+        /* Rust prints 1e16 and 1e-5, not 1e+16 and 1e-05 */
+        char mantissa[64];
+        size_t length = (size_t)(exponent - text);
+        memcpy(mantissa, text, length);
+        mantissa[length] = '\0';
+        int power = atoi(exponent + 1);
+        fprintf(out, "%se%d", mantissa, power);
+        return;
+    }
+    fputs(text, out);
+    if (strchr(text, '.') == NULL && strchr(text, 'n') == NULL &&
+        strchr(text, 'i') == NULL) {
+        fputs(".0", out);
+    }
+}
+
+static void debug_single(FILE *out, const char *variant, int indent,
+                         void (*inner)(FILE *, const void *, int),
+                         const void *value) {
+    fprintf(out, "%s(\n", variant);
+    pad(out, indent + 1);
+    inner(out, value, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent);
+    fputc(')', out);
+}
+
+static void inner_int(FILE *out, const void *value, int indent) {
+    debug_int(out, *(const int *)value, indent);
+}
+
+static void inner_str(FILE *out, const void *value, int indent) {
+    debug_str(out, (const char *)value, indent);
+}
+
+static void inner_f32(FILE *out, const void *value, int indent) {
+    (void)indent;
+    debug_f32(out, *(const float *)value);
+}
+
+static void inner_data_type(FILE *out, const void *value, int indent) {
+    debug_data_type(out, (const DataType *)value, indent);
+}
+
+static void inner_data_type_with_value(FILE *out, const void *value,
+                                       int indent) {
+    debug_data_type_with_value(out, (const DataTypeWithValue *)value, indent);
+}
+
+static void debug_option_data_type(FILE *out, const DataType *value,
+                                   int indent) {
+    if (value == NULL) {
+        fputs("None", out);
+        return;
+    }
+    debug_single(out, "Some", indent, inner_data_type, value);
+}
+
+void debug_data_type(FILE *out, const DataType *value, int indent) {
+    (void)indent;
+    switch (*value) {
+    case DataType_Int:
+        fputs("Int", out);
+        break;
+    case DataType_String:
+        fputs("String", out);
+        break;
+    case DataType_Double:
+        fputs("Double", out);
+        break;
+    case DataType_Unit:
+        fputs("Unit", out);
+        break;
+    }
+}
+
+void debug_data_type_with_value(FILE *out, const DataTypeWithValue *value,
+                                int indent) {
+    switch (value->tag) {
+    case DataTypeWithValue_Int: {
+        int number = value->Int.value;
+        debug_single(out, "Int", indent, inner_int, &number);
+        break;
+    }
+    case DataTypeWithValue_String:
+        debug_single(out, "String", indent, inner_str, value->String.value);
+        break;
+    case DataTypeWithValue_Double: {
+        float number = value->Double.value;
+        debug_single(out, "Double", indent, inner_f32, &number);
+        break;
+    }
+    case DataTypeWithValue_Unit:
+        fputs("Unit", out);
+        break;
+    }
+}
+
+void debug_variable_value(FILE *out, const VariableValue *value, int indent) {
+    if (value->tag == Known) {
+        debug_single(out, "Known", indent, inner_data_type_with_value,
+                     &value->Known);
+    } else {
+        debug_single(out, "Unknown", indent, inner_data_type, &value->Unknown);
+    }
+}
+
+void debug_token(FILE *out, const Token *value, int indent) {
+    switch (value->type) {
+    case T_KEY_WORD:
+        switch (value->keyword) {
+        case KW_def:
+            fputs("Def", out);
+            break;
+        case KW_do:
+            fputs("Do", out);
+            break;
+        case KW_Double:
+            fputs("DoubleKeyword", out);
+            break;
+        case KW_else:
+            fputs("Else", out);
+            break;
+        case KW_if:
+            fputs("If", out);
+            break;
+        case KW_import:
+            fputs("Import", out);
+            break;
+        case KW_Int:
+            fputs("IntKeyword", out);
+            break;
+        case KW_return:
+            fputs("Return", out);
+            break;
+        case KW_String:
+            fputs("StringKeyword", out);
+            break;
+        case KW_then:
+            fputs("Then", out);
+            break;
+        case KW_Unit:
+            fputs("Unit", out);
+            break;
+        case KW_val:
+            fputs("Val", out);
+            break;
+        case KW_var:
+            fputs("Var", out);
+            break;
+        case KW_while:
+            fputs("While", out);
+            break;
+        default:
+            fprintf(out, "<keyword %d>", (int)value->keyword);
+        }
+        break;
+    case T_IDENTIFIER:
+        fputs("Identifier {\n", out);
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->value, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("data_type: None,\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case T_INTEGER: {
+        int number = (int)strtol(value->value, NULL, 10);
+        debug_single(out, "Int", indent, inner_int, &number);
+        break;
+    }
+    case T_DOUBLE: {
+        float number = strtof(value->value, NULL);
+        debug_single(out, "Double", indent, inner_f32, &number);
+        break;
+    }
+    case T_STRING:
+        debug_single(out, "String", indent, inner_str, value->value);
+        break;
+    case T_LEFT_PAREN:
+        fputs("OpenParen", out);
+        break;
+    case T_RIGHT_PAREN:
+        fputs("CloseParen", out);
+        break;
+    case T_DOT:
+        fputs("Dot", out);
+        break;
+    case T_MULTIPLY:
+        fputs("Asterisk", out);
+        break;
+    case T_COLON:
+        fputs("Colon", out);
+        break;
+    case T_SEMICOLON:
+        fputs("Semicolon", out);
+        break;
+    case T_COMMA:
+        fputs("Comma", out);
+        break;
+    case T_MINUS:
+        fputs("Minus", out);
+        break;
+    case T_PLUS:
+        fputs("Plus", out);
+        break;
+    case T_EQUALS:
+        fputs("Equal", out);
+        break;
+    case T_GREATER:
+        fputs("GreaterThan", out);
+        break;
+    case T_LESS:
+        fputs("LessThan", out);
+        break;
+    case T_AT:
+        fputs("Main", out);
+        break;
+    case T_LF:
+        fputs("T_LF", out);
+        break;
+    case T_INDENT:
+        fputs("T_INDENT", out);
+        break;
+    case T_DEDENT:
+        fputs("T_DEDENT", out);
+        break;
+    case T_EOF:
+        fputs("T_EOF", out);
+        break;
+    default:
+        fprintf(out, "<token %d>", (int)value->type);
+    }
+}
+
+void debug_function_argument(FILE *out, const FunctionArgument *value,
+                             int indent) {
+    fputs("Identifier {\n", out);
+    pad(out, indent + 1);
+    fputs("name: ", out);
+    debug_str(out, value->name, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent + 1);
+    fputs("data_type: ", out);
+    debug_option_data_type(out, &value->data_type, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent);
+    fputc('}', out);
+}
+
+static void debug_function_arguments(FILE *out, const FunctionArguments *value,
+                                     int indent) {
+    if (value->length == 0) {
+        fputs("[]", out);
+        return;
+    }
+    fputs("[\n", out);
+    for (int i = 0; i < value->length; i++) {
+        pad(out, indent + 1);
+        debug_function_argument(out, &value->items[i], indent + 1);
+        fputs(",\n", out);
+    }
+    pad(out, indent);
+    fputc(']', out);
+}
+
+static void inner_function_arguments(FILE *out, const void *value, int indent) {
+    debug_function_arguments(out, (const FunctionArguments *)value, indent);
+}
+
+void debug_function_signature(FILE *out, const FunctionSignature *value,
+                              int indent) {
+    fputs("FunctionSignature {\n", out);
+    pad(out, indent + 1);
+    fputs("name: ", out);
+    debug_str(out, value->name, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent + 1);
+    fputs("args: ", out);
+    if (value->args == NULL) {
+        fputs("None", out);
+    } else {
+        debug_single(out, "Some", indent + 1, inner_function_arguments,
+                     value->args);
+    }
+    fputs(",\n", out);
+    pad(out, indent + 1);
+    fputs("return_type: ", out);
+    debug_option_data_type(out, value->return_type, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent);
+    fputc('}', out);
+}
+
+void debug_ast_parts(FILE *out, const Ast *value, int indent) {
+    if (value->length == 0) {
+        fputs("[]", out);
+        return;
+    }
+    fputs("[\n", out);
+    for (int i = 0; i < value->length; i++) {
+        pad(out, indent + 1);
+        debug_ast_part(out, &value->parts[i], indent + 1);
+        fputs(",\n", out);
+    }
+    pad(out, indent);
+    fputc(']', out);
+}
+
+void debug_ast_part(FILE *out, const AstPart *value, int indent) {
+    switch (value->tag) {
+    case Function:
+        fputs("Function {\n", out);
+        pad(out, indent + 1);
+        fputs("signature: ", out);
+        debug_function_signature(out, &value->Function.signature, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("body: ", out);
+        debug_ast_parts(out, &value->Function.body, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case Import:
+        fputs("Import {\n", out);
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->Import.name, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case Variable:
+        fputs("Variable {\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "mutable: %s,\n", value->Variable.mut ? "true" : "false");
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->Variable.name, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("data_type: ", out);
+        if (value->Variable.data_type == NULL) {
+            fputs("None", out);
+        } else {
+            fputs("Some(\n", out);
+            pad(out, indent + 2);
+            debug_variable_value(out, value->Variable.data_type, indent + 2);
+            fputs(",\n", out);
+            pad(out, indent + 1);
+            fputc(')', out);
+        }
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "indent: %d,\n", (int)value->Variable.indent);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    }
+}
+
+void debug_ast(FILE *out, const Ast *value, int indent) {
+    fputs("Ast {\n", out);
+    pad(out, indent + 1);
+    fputs("ast_parts: ", out);
+    debug_ast_parts(out, value, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent);
+    fputc('}', out);
+}

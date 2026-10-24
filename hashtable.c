@@ -6,13 +6,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FNV_OFFSET_BASIS ((long)0xcbf29ce484222325ULL)
-#define FNV_PRIME ((long)0x100000001b3ULL)
+// https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function
+#define FNV_OFFSET_BASIS ((unsigned long long)0xcbf29ce484222325ULL)
+// https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function
+#define FNV_PRIME ((unsigned long long)0x100000001b3ULL)
 #define HASH_TABLE_SIZE (4096)
 
-/** https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function */
+// https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function
 typedef struct {
-    long inner_state;
+    unsigned long long inner_state;
 } TokenHasher;
 
 static TokenHasher token_hasher_new(void) {
@@ -21,17 +23,19 @@ static TokenHasher token_hasher_new(void) {
     return hasher;
 }
 
-static long token_hasher_finish(TokenHasher *self) { return self->inner_state; }
+static unsigned long long token_hasher_finish(TokenHasher *self) {
+    return self->inner_state;
+}
 
 static void token_hasher_write(TokenHasher *self, unsigned char *bytes,
                                size_t length) {
     for (size_t i = 0; i < length; i++) {
-        self->inner_state ^= (long)bytes[i];
+        self->inner_state ^= (unsigned long long)bytes[i];
         self->inner_state *= FNV_PRIME;
     }
 }
 
-static long hash_key(char *key) {
+static unsigned long long hash_key(char *key) {
     TokenHasher hasher = token_hasher_new();
     token_hasher_write(&hasher, (unsigned char *)key, strlen(key));
     return token_hasher_finish(&hasher);
@@ -60,15 +64,16 @@ void hashtable_free(HashTable *self) {
 }
 
 int hashtable_get(HashTable *self, char *key, long *index) {
-    long hash = hash_key(key);
-    long found_index = hash % HASH_TABLE_SIZE;
-    while (found_index < self->length && self->items[found_index] != NULL &&
+    unsigned long long hash = hash_key(key);
+    long found_index = (long)(hash % HASH_TABLE_SIZE);
+    while ((size_t)found_index < self->length &&
+           self->items[found_index] != NULL &&
            strcmp(self->items[found_index]->name, key) != 0) {
         found_index = (found_index + 1) % HASH_TABLE_SIZE;
     }
 
     *index = found_index;
-    if (found_index < self->length) {
+    if ((size_t)found_index < self->length) {
         return 0;
     }
     return 1;
@@ -145,19 +150,5 @@ int hashtable_delete(HashTable *self, char *key) {
         self->items[index] = next;
         index += 1;
     }
-    if (index >= self->length) {
-        fprintf(stderr,
-                "panicked: removal index (is %zu) should be < len (is %zu): "
-                "%s:%d\n",
-                index, self->length, __FILE__, __LINE__);
-        abort();
-    }
-    if (self->items[index] != NULL) {
-        free_identifier(self->items[index]);
-    }
-    for (size_t i = index; i + 1 < self->length; i++) {
-        self->items[i] = self->items[i + 1];
-    }
-    self->length -= 1;
     return 0;
 }

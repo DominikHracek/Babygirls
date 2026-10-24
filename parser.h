@@ -72,6 +72,19 @@ typedef struct {
 } DataTypeWithValue;
 
 typedef enum {
+    Known,
+    Unknown,
+} VariableValueTag;
+
+typedef struct {
+    VariableValueTag tag;
+    union {
+        DataTypeWithValue Known;
+        DataType Unknown;
+    };
+} VariableValue;
+
+typedef enum {
     Function,
     Import,
     Variable,
@@ -92,7 +105,8 @@ struct AstPart {
         struct {
             int mut;
             char *name;
-            DataTypeWithValue data_type;
+            VariableValue *data_type;
+            short indent;
         } Variable;
     };
 };
@@ -145,5 +159,13 @@ int data_type_with_value_from_token(Parser *self, const Token *token,
                                     DataTypeWithValue *data_type);
 
 void free_data_type_with_value(DataTypeWithValue *data_type);
+
+int create_known_variable_value(DataTypeWithValue data_type,
+                                VariableValue **variable_value);
+
+int create_unknown_variable_value(DataType *data_type,
+                                  VariableValue **variable_value);
+
+void free_variable_value(VariableValue *variable_value);
 
 #endif

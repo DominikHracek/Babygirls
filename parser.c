@@ -1,6 +1,7 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+#include "debug.h"
 #include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
@@ -276,7 +277,9 @@ void free_ast_part(AstPart *ast_part) {
         break;
     case Variable:
         free(ast_part->Variable.name);
-        free_data_type_with_value(&ast_part->Variable.data_type);
+        if (ast_part->Variable.data_type != NULL) {
+            free_variable_value(ast_part->Variable.data_type);
+        }
         break;
     }
 }
@@ -285,6 +288,39 @@ void free_data_type_with_value(DataTypeWithValue *data_type) {
     if (data_type->tag == DataTypeWithValue_String) {
         free(data_type->String.value);
     }
+}
+
+int create_known_variable_value(DataTypeWithValue data_type,
+                                VariableValue **variable_value) {
+    *variable_value = malloc(sizeof(VariableValue));
+    if (*variable_value == NULL) {
+        return 1;
+    }
+    (*variable_value)->tag = Known;
+    (*variable_value)->Known = data_type;
+    return 0;
+}
+
+int create_unknown_variable_value(DataType *data_type,
+                                  VariableValue **variable_value) {
+    if (data_type == NULL) {
+        *variable_value = NULL;
+        return 0;
+    }
+    *variable_value = malloc(sizeof(VariableValue));
+    if (*variable_value == NULL) {
+        return 1;
+    }
+    (*variable_value)->tag = Unknown;
+    (*variable_value)->Unknown = *data_type;
+    return 0;
+}
+
+void free_variable_value(VariableValue *variable_value) {
+    if (variable_value->tag == Known) {
+        free_data_type_with_value(&variable_value->Known);
+    }
+    free(variable_value);
 }
 
 void free_function_arguments(FunctionArguments *arguments) {
@@ -632,6 +668,7 @@ int parse_function(Parser *self, AstPart *ast_part) {
         }
         *signature.args = args;
     }
+    DBG(&signature);
 
     Ast body = {.parts = NULL, .length = 0, .capacity = 0};
     while (start_indent > self->indent) {
@@ -665,7 +702,6 @@ int parse_function(Parser *self, AstPart *ast_part) {
 
     ast_part->tag = Function;
     ast_part->Function.signature = signature;
-    // TODO: actually correctly parse the vec of the body
     ast_part->Function.body = body;
     return 0;
 }
@@ -710,5 +746,158 @@ int parse_import(Parser *self, AstPart *ast_part) {
 
     ast_part->tag = Import;
     ast_part->Import.name = name;
+    return 0;
+}
+
+int parse_variable(Parser *self, int mutable, AstPart *ast_part) {
+    // TODO: need to insert the var into the hash table
+    Token identifier;
+    if (expect_token(self, T_IDENTIFIER, &identifier) != 0) {
+        return 1;
+    }
+    char *name = strdup(identifier.value);
+    free_token(&identifier);
+    if (name == NULL) {
+        return 1;
+    }
+
+    DataType declared_type;
+    DataType *left_data_type = NULL;
+    Token *peeked;
+    if (peek_token(self, &peeked) == 0 && peeked->type == T_COLON) {
+        Token colon;
+        next_token(self, &colon);
+        free_token(&colon);
+
+        Token type_token;
+        if (next_token(self, &type_token) != 0) {
+            free(name);
+            return 1;
+        }
+        int type_status = data_type_from_token(&type_token, &declared_type);
+        free_token(&type_token);
+        if (type_status != 0) {
+            free(name);
+            return 1;
+        }
+        left_data_type = &declared_type;
+    }
+
+    Token equal;
+    if (expect_token(self, T_EQUALS, &equal) != 0) {
+        free(name);
+        return 1;
+    }
+    free_token(&equal);
+
+    Token variable;
+    if (next_token(self, &variable) != 0) {
+        free(name);
+        return 1;
+    }
+    if (variable.type == T_EOF) {
+        free_token(&variable);
+        free(name);
+        return 1;
+    }
+
+    VariableValue *binding_data_type = NULL;
+    if (variable.type == T_IDENTIFIER) {
+        char *right_name = strdup(variable.value);
+        free_token(&variable);
+        if (right_name == NULL) {
+            free(name);
+            return 1;
+        }
+
+        DataType right_declared_type;
+        DataType *right_data_type = NULL;
+        Token *right_peeked;
+        if (peek_token(self, &right_peeked) == 0 &&
+            right_peeked->type == T_COLON) {
+            Token colon;
+            next_token(self, &colon);
+            free_token(&colon);
+
+            Token type_token;
+            if (next_token(self, &type_token) != 0) {
+                free(right_name);
+                free(name);
+                return 1;
+            }
+            int type_status =
+                data_type_from_token(&type_token, &right_declared_type);
+            free_token(&type_token);
+            if (type_status != 0) {
+                free(right_name);
+                free(name);
+                return 1;
+            }
+            right_data_type = &right_declared_type;
+        }
+
+        int status = 0;
+        if (right_data_type != NULL) {
+            short *shadow_indent =
+                hashtable_get_indent(&self->hash_table, right_name);
+            if (shadow_indent != NULL) {
+                if (*shadow_indent < self->indent) {
+                    if (left_data_type != NULL) {
+                        if (*left_data_type != *right_data_type) {
+                            status = 1;
+                        } else {
+                            status = create_unknown_variable_value(
+                                left_data_type, &binding_data_type);
+                        }
+                    } else {
+                        status = create_unknown_variable_value(
+                            right_data_type, &binding_data_type);
+                        if (status == 0) {
+                            status = hashtable_insert(&self->hash_table,
+                                                      right_name, self->indent);
+                            if (status != 0) {
+                                free_variable_value(binding_data_type);
+                                binding_data_type = NULL;
+                            }
+                        }
+                    }
+                } else {
+                    status = 1;
+                }
+            } else {
+                status = create_unknown_variable_value(left_data_type,
+                                                       &binding_data_type);
+            }
+        } else {
+            status = create_unknown_variable_value(left_data_type,
+                                                   &binding_data_type);
+        }
+        free(right_name);
+        if (status != 0) {
+            free(name);
+            return 1;
+        }
+    } else {
+        DataTypeWithValue known_data_type;
+        int known_status =
+            data_type_with_value_from_token(self, &variable, &known_data_type);
+        free_token(&variable);
+        if (known_status != 0) {
+            free(name);
+            return 1;
+        }
+        if (create_known_variable_value(known_data_type, &binding_data_type) !=
+            0) {
+            free_data_type_with_value(&known_data_type);
+            free(name);
+            return 1;
+        }
+    }
+
+    ast_part->tag = Variable;
+    ast_part->Variable.mut = mutable;
+    ast_part->Variable.name = name;
+    ast_part->Variable.data_type = binding_data_type;
+    ast_part->Variable.indent = self->indent;
     return 0;
 }
