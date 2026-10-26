@@ -254,6 +254,9 @@ void debug_token(FILE *out, const Token *value, int indent) {
     case T_MULTIPLY:
         fputs("Asterisk", out);
         break;
+    case T_DIVIDED:
+        fputs("Slash", out);
+        break;
     case T_COLON:
         fputs("Colon", out);
         break;
@@ -273,10 +276,16 @@ void debug_token(FILE *out, const Token *value, int indent) {
         fputs("Equal", out);
         break;
     case T_GREATER:
-        fputs("GreaterThan", out);
+        fputs("Greater", out);
+        break;
+    case T_GREATER_EQUAL:
+        fputs("GreaterEqual", out);
         break;
     case T_LESS:
-        fputs("LessThan", out);
+        fputs("Less", out);
+        break;
+    case T_LESS_EQUAL:
+        fputs("LessEqual", out);
         break;
     case T_AT:
         fputs("Main", out);
@@ -337,6 +346,8 @@ void debug_function_signature(FILE *out, const FunctionSignature *value,
                               int indent) {
     fputs("FunctionSignature {\n", out);
     pad(out, indent + 1);
+    fprintf(out, "indent: %d,\n", (int)value->indent);
+    pad(out, indent + 1);
     fputs("name: ", out);
     debug_str(out, value->name, indent + 1);
     fputs(",\n", out);
@@ -355,6 +366,118 @@ void debug_function_signature(FILE *out, const FunctionSignature *value,
     fputs(",\n", out);
     pad(out, indent);
     fputc('}', out);
+}
+
+static void inner_arithmetic_part(FILE *out, const void *value, int indent) {
+    debug_arithmetic_part(out, (const ArithmeticPart *)value, indent);
+}
+
+void debug_operation(FILE *out, const Operation *value, int indent) {
+    (void)indent;
+    switch (*value) {
+    case Operation_Addition:
+        fputs("Addition", out);
+        break;
+    case Operation_Subtraction:
+        fputs("Subtraction", out);
+        break;
+    case Operation_Multiplication:
+        fputs("Multiplication", out);
+        break;
+    case Operation_Division:
+        fputs("Division", out);
+        break;
+    case Operation_Less:
+        fputs("Less", out);
+        break;
+    case Operation_Greater:
+        fputs("Greater", out);
+        break;
+    }
+}
+
+void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent) {
+    fputs("HashtableEntry {\n", out);
+    pad(out, indent + 1);
+    fprintf(out, "mut: %s,\n", value->mut ? "true" : "false");
+    pad(out, indent + 1);
+    fputs("name: ", out);
+    debug_str(out, value->name, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent + 1);
+    fputs("data_type: ", out);
+    if (value->data_type == NULL) {
+        fputs("None", out);
+    } else {
+        fputs("Some(\n", out);
+        pad(out, indent + 2);
+        debug_variable_value(out, value->data_type, indent + 2);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputc(')', out);
+    }
+    fputs(",\n", out);
+    pad(out, indent + 1);
+    fprintf(out, "indent: %d,\n", (int)value->indent);
+    pad(out, indent);
+    fputc('}', out);
+}
+
+void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent) {
+    switch (value->tag) {
+    case ArithmeticPart_Operation:
+        fputs("Operation {\n", out);
+        pad(out, indent + 1);
+        fputs("operation: ", out);
+        debug_operation(out, &value->Operation.operation, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("left_side: ", out);
+        debug_arithmetic_part(out, value->Operation.left_side, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("right_side: ", out);
+        debug_arithmetic_part(out, value->Operation.right_side, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case ArithmeticPart_Int: {
+        int number = value->Int.value;
+        debug_single(out, "Int", indent, inner_int, &number);
+        break;
+    }
+    case ArithmeticPart_Double: {
+        float number = value->Double.value;
+        debug_single(out, "Double", indent, inner_f32, &number);
+        break;
+    }
+    case ArithmeticPart_Identifier:
+        fputs("Identifier {\n", out);
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->Identifier.name, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("data_type: ", out);
+        debug_option_data_type(out, value->Identifier.data_type, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case ArithmeticPart_Function:
+        fputs("Function {\n", out);
+        pad(out, indent + 1);
+        fputs("signature: ", out);
+        debug_function_signature(out, &value->Function.signature, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case ArithmeticPart_Unit:
+        fputs("Unit", out);
+        break;
+    }
 }
 
 void debug_ast_parts(FILE *out, const Ast *value, int indent) {
@@ -399,7 +522,7 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
     case Variable:
         fputs("Variable {\n", out);
         pad(out, indent + 1);
-        fprintf(out, "mutable: %s,\n", value->Variable.mut ? "true" : "false");
+        fprintf(out, "mut: %s,\n", value->Variable.mut ? "true" : "false");
         pad(out, indent + 1);
         fputs("name: ", out);
         debug_str(out, value->Variable.name, indent + 1);
@@ -421,6 +544,73 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
         fprintf(out, "indent: %d,\n", (int)value->Variable.indent);
         pad(out, indent);
         fputc('}', out);
+        break;
+    case Greater:
+        fputs("Greater", out);
+        break;
+    case Int: {
+        int number = value->Int.value;
+        debug_single(out, "Int", indent, inner_int, &number);
+        break;
+    }
+    case Double: {
+        float number = value->Double.value;
+        debug_single(out, "Double", indent, inner_f32, &number);
+        break;
+    }
+    case String:
+        debug_single(out, "String", indent, inner_str, value->String.value);
+        break;
+    case While:
+        fputs("While {\n", out);
+        pad(out, indent + 1);
+        fputs("condition: ", out);
+        debug_ast_part(out, value->While.condition, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("body: ", out);
+        debug_ast_parts(out, &value->While.body, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case Less:
+        fputs("Less", out);
+        break;
+    case GreaterEqual:
+        fputs("GreaterEqual", out);
+        break;
+    case LessEqual:
+        fputs("LessEqual", out);
+        break;
+    case Unit:
+        fputs("Unit", out);
+        break;
+    case Statement:
+        fputs("Statement {\n", out);
+        pad(out, indent + 1);
+        fputs("left_side: ", out);
+        if (value->Statement.left_side == NULL) {
+            fputs("None", out);
+        } else {
+            fputs("Some(\n", out);
+            pad(out, indent + 2);
+            debug_hashtable_entry(out, value->Statement.left_side, indent + 2);
+            fputs(",\n", out);
+            pad(out, indent + 1);
+            fputc(')', out);
+        }
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("right_side: ", out);
+        debug_arithmetic_part(out, &value->Statement.right_side, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case Arithmetic:
+        debug_single(out, "Arithmetic", indent, inner_arithmetic_part,
+                     &value->Arithmetic);
         break;
     }
 }

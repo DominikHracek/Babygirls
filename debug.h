@@ -20,6 +20,9 @@ void debug_function_argument(FILE *out, const FunctionArgument *value,
                              int indent);
 void debug_function_signature(FILE *out, const FunctionSignature *value,
                               int indent);
+void debug_operation(FILE *out, const Operation *value, int indent);
+void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent);
+void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent);
 void debug_ast_part(FILE *out, const AstPart *value, int indent);
 void debug_ast_parts(FILE *out, const Ast *value, int indent);
 void debug_ast(FILE *out, const Ast *value, int indent);
@@ -47,6 +50,12 @@ void debug_ast(FILE *out, const Ast *value, int indent);
             const FunctionArgument *: debug_function_argument,                 \
             FunctionSignature *: debug_function_signature,                     \
             const FunctionSignature *: debug_function_signature,               \
+            Operation *: debug_operation,                                      \
+            const Operation *: debug_operation,                                \
+            HashtableEntry *: debug_hashtable_entry,                           \
+            const HashtableEntry *: debug_hashtable_entry,                     \
+            ArithmeticPart *: debug_arithmetic_part,                           \
+            const ArithmeticPart *: debug_arithmetic_part,                     \
             AstPart *: debug_ast_part,                                         \
             const AstPart *: debug_ast_part,                                   \
             Ast *: debug_ast,                                                  \

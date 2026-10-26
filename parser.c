@@ -1,7 +1,6 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
-#include "debug.h"
 #include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
@@ -150,43 +149,55 @@ int token_to_string(const Token *token, char **string) {
         text = number;
         break;
     case T_LEFT_PAREN:
-        text = "openParen";
+        text = "(";
         break;
     case T_RIGHT_PAREN:
-        text = "closeParen";
+        text = ")";
         break;
     case T_DOT:
-        text = "dot";
+        text = ".";
         break;
     case T_MULTIPLY:
-        text = "asterisk";
+        text = "*";
+        break;
+    case T_DIVIDED:
+        text = "/";
         break;
     case T_COLON:
-        text = "colon";
+        text = ":";
         break;
     case T_SEMICOLON:
-        text = "semicolon";
+        text = ";";
         break;
     case T_COMMA:
-        text = "comma";
+        text = ",";
         break;
     case T_MINUS:
-        text = "minus";
+        text = "-";
         break;
     case T_PLUS:
-        text = "plus";
+        text = "+";
         break;
     case T_EQUALS:
-        text = "equal";
+        text = "=";
         break;
     case T_GREATER:
-        text = "greaterThan";
+        text = ">";
+        break;
+    case T_GREATER_EQUAL:
+        text = ">=";
         break;
     case T_LESS:
-        text = "lessThan";
+        text = "<";
+        break;
+    case T_LESS_EQUAL:
+        text = "<=";
         break;
     case T_AT:
         text = "main";
+        break;
+    case T_LF:
+        text = "\n";
         break;
     default:
         return 1;
@@ -281,6 +292,53 @@ void free_ast_part(AstPart *ast_part) {
             free_variable_value(ast_part->Variable.data_type);
         }
         break;
+    case Greater:
+    case Int:
+    case Double:
+    case Less:
+    case GreaterEqual:
+    case LessEqual:
+    case Unit:
+        break;
+    case String:
+        free(ast_part->String.value);
+        break;
+    case While:
+        free_ast_part(ast_part->While.condition);
+        free(ast_part->While.condition);
+        free_ast_vec(&ast_part->While.body);
+        break;
+    case Statement:
+        if (ast_part->Statement.left_side != NULL) {
+            free_hashtable_entry(ast_part->Statement.left_side);
+        }
+        free_arithmetic_part(&ast_part->Statement.right_side);
+        break;
+    case Arithmetic:
+        free_arithmetic_part(&ast_part->Arithmetic);
+        break;
+    }
+}
+
+void free_arithmetic_part(ArithmeticPart *arithmetic_part) {
+    switch (arithmetic_part->tag) {
+    case ArithmeticPart_Operation:
+        free_arithmetic_part(arithmetic_part->Operation.left_side);
+        free(arithmetic_part->Operation.left_side);
+        free_arithmetic_part(arithmetic_part->Operation.right_side);
+        free(arithmetic_part->Operation.right_side);
+        break;
+    case ArithmeticPart_Int:
+    case ArithmeticPart_Double:
+    case ArithmeticPart_Unit:
+        break;
+    case ArithmeticPart_Identifier:
+        free(arithmetic_part->Identifier.name);
+        free(arithmetic_part->Identifier.data_type);
+        break;
+    case ArithmeticPart_Function:
+        free_function_signature(&arithmetic_part->Function.signature);
+        break;
     }
 }
 
@@ -313,6 +371,53 @@ int create_unknown_variable_value(DataType *data_type,
     }
     (*variable_value)->tag = Unknown;
     (*variable_value)->Unknown = *data_type;
+    return 0;
+}
+
+int copy_data_type(DataType *data_type, DataType **copy) {
+    if (data_type == NULL) {
+        *copy = NULL;
+        return 0;
+    }
+    *copy = malloc(sizeof(DataType));
+    if (*copy == NULL) {
+        return 1;
+    }
+    **copy = *data_type;
+    return 0;
+}
+
+int copy_data_type_with_value(DataTypeWithValue *value,
+                              DataTypeWithValue *copy) {
+    *copy = *value;
+    if (value->tag == DataTypeWithValue_String) {
+        copy->String.value = strdup(value->String.value);
+        if (copy->String.value == NULL) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int copy_variable_value(VariableValue *value, VariableValue **copy) {
+    if (value == NULL) {
+        *copy = NULL;
+        return 0;
+    }
+    *copy = malloc(sizeof(VariableValue));
+    if (*copy == NULL) {
+        return 1;
+    }
+    (*copy)->tag = value->tag;
+    if (value->tag == Known) {
+        if (copy_data_type_with_value(&value->Known, &(*copy)->Known) != 0) {
+            free(*copy);
+            *copy = NULL;
+            return 1;
+        }
+    } else {
+        (*copy)->Unknown = value->Unknown;
+    }
     return 0;
 }
 
@@ -361,6 +466,60 @@ int expect_keyword(Parser *self, tKeyword keyword, Token *token) {
     return 0;
 }
 
+int expect_indent(Parser *self) {
+    Token *peeked;
+    while (1) {
+        if (peek_token(self, &peeked) != 0) {
+            return 1;
+        }
+        if (peeked->type == T_INDENT) {
+            Token indent_token;
+            next_token(self, &indent_token);
+            free_token(&indent_token);
+            self->indent += 1;
+        } else if (peeked->type == T_DEDENT) {
+            Token indent_token;
+            next_token(self, &indent_token);
+            free_token(&indent_token);
+            self->indent -= 1;
+        } else {
+            break;
+        }
+    }
+    if (peeked->type == T_EOF) {
+        return 1;
+    }
+    return 0;
+}
+
+int read_data_type(Parser *self, DataType **data_type) {
+    *data_type = NULL;
+    Token *peeked;
+    if (peek_token(self, &peeked) != 0 || peeked->type != T_COLON) {
+        return 0;
+    }
+    Token colon;
+    next_token(self, &colon);
+    free_token(&colon);
+
+    Token type_token;
+    if (next_token(self, &type_token) != 0) {
+        return 1;
+    }
+    DataType declared_type;
+    int type_status = data_type_from_token(&type_token, &declared_type);
+    free_token(&type_token);
+    if (type_status != 0) {
+        return 1;
+    }
+    *data_type = malloc(sizeof(DataType));
+    if (*data_type == NULL) {
+        return 1;
+    }
+    **data_type = declared_type;
+    return 0;
+}
+
 DataType data_type_from_data_type_with_value(const DataTypeWithValue *value) {
     switch (value->tag) {
     case DataTypeWithValue_Int:
@@ -405,6 +564,46 @@ int data_type_with_value_from_token(Parser *self, const Token *token,
     default:
         return 1;
     }
+}
+
+int arithmetic_part_from_token(Parser *self, Token *token,
+                               ArithmeticPart *arithmetic_part) {
+    switch (token->type) {
+    case T_DOUBLE:
+        arithmetic_part->tag = ArithmeticPart_Double;
+        arithmetic_part->Double.value = strtof(token->value, NULL);
+        return 0;
+    case T_IDENTIFIER: {
+        char *name = strdup(token->value);
+        if (name == NULL) {
+            return 1;
+        }
+        DataType *data_type;
+        if (read_data_type(self, &data_type) != 0) {
+            free(name);
+            return 1;
+        }
+        arithmetic_part->tag = ArithmeticPart_Identifier;
+        arithmetic_part->Identifier.name = name;
+        arithmetic_part->Identifier.data_type = data_type;
+        return 0;
+    }
+    case T_INTEGER:
+        arithmetic_part->tag = ArithmeticPart_Int;
+        arithmetic_part->Int.value = (int)strtol(token->value, NULL, 10);
+        return 0;
+    default:
+        return 1;
+    }
+}
+
+void ast_part_from_hashtable_entry(HashtableEntry *entry, AstPart *ast_part) {
+    ast_part->tag = Variable;
+    ast_part->Variable.mut = entry->mut;
+    ast_part->Variable.name = entry->name;
+    ast_part->Variable.data_type = entry->data_type;
+    ast_part->Variable.indent = entry->indent;
+    free(entry);
 }
 
 int parse(Parser *self) {
@@ -475,18 +674,79 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
                 return 1;
             }
             return 0;
+        case KW_while:
+            if (parse_while(self, ast_part) != 0) {
+                return 1;
+            }
+            return 0;
         case KW_Double:
         case KW_if:
         case KW_return:
         case KW_Unit:
-        case KW_while:
             fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
             abort();
         default:
             return 1;
         }
     case T_DOUBLE:
+        ast_part->tag = Double;
+        ast_part->Double.value = strtof(next->value, NULL);
+        return 0;
+    case T_IDENTIFIER: {
+        DataType *data_type;
+        if (read_data_type(self, &data_type) != 0) {
+            return 1;
+        }
+        Token *peeked;
+        if (peek_token(self, &peeked) == 0 && peeked->type == T_EQUALS) {
+            Token equal;
+            next_token(self, &equal);
+            free_token(&equal);
+            ArithmeticPart identifier;
+            if (parse_statement(self, next, data_type, &identifier) != 0) {
+                free(data_type);
+                return 1;
+            }
+            free(data_type);
+            ast_part->tag = Arithmetic;
+            ast_part->Arithmetic = identifier;
+            return 0;
+        } else if (peek_token(self, &peeked) == 0 && peeked->type == T_LF) {
+            char *name = strdup(next->value);
+            if (name == NULL) {
+                free(data_type);
+                return 1;
+            }
+            ast_part->tag = Statement;
+            ast_part->Statement.left_side = NULL;
+            ast_part->Statement.right_side.tag = ArithmeticPart_Identifier;
+            ast_part->Statement.right_side.Identifier.name = name;
+            ast_part->Statement.right_side.Identifier.data_type = data_type;
+            return 0;
+        } else {
+            free(data_type);
+            if (parse_function(self, ast_part) != 0) {
+                return 1;
+            }
+            return 0;
+        }
+    }
     case T_INTEGER:
+        ast_part->tag = Int;
+        ast_part->Int.value = (int)strtol(next->value, NULL, 10);
+        return 0;
+    case T_GREATER:
+        ast_part->tag = Greater;
+        return 0;
+    case T_GREATER_EQUAL:
+        ast_part->tag = GreaterEqual;
+        return 0;
+    case T_LESS:
+        ast_part->tag = Less;
+        return 0;
+    case T_LESS_EQUAL:
+        ast_part->tag = LessEqual;
+        return 0;
     case T_STRING:
     case T_LEFT_PAREN:
     case T_RIGHT_PAREN:
@@ -498,212 +758,12 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
     case T_MINUS:
     case T_PLUS:
     case T_EQUALS:
-    case T_GREATER:
-    case T_LESS:
     case T_AT:
         fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
         abort();
     default:
         return 1;
     }
-}
-
-int parse_function(Parser *self, AstPart *ast_part) {
-    short start_indent = self->indent;
-    Token fn_ident;
-    if (expect_token(self, T_IDENTIFIER, &fn_ident) != 0) {
-        return 1;
-    }
-    char *name = strdup(fn_ident.value);
-    free_token(&fn_ident);
-    if (name == NULL) {
-        return 1;
-    }
-
-    Token open_paren;
-    if (expect_token(self, T_LEFT_PAREN, &open_paren) != 0) {
-        free(name);
-        return 1;
-    }
-    free_token(&open_paren);
-
-    FunctionArguments args = {.items = NULL, .length = 0, .capacity = 0};
-    while (1) {
-        Token next;
-        if (next_token(self, &next) != 0) {
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        if (next.type == T_EOF) {
-            free_token(&next);
-            break;
-        }
-        if (next.type == T_RIGHT_PAREN) {
-            free_token(&next);
-            break;
-        }
-        if (next.type != T_IDENTIFIER) {
-            free_token(&next);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        char *arg_name = strdup(next.value);
-        free_token(&next);
-        if (arg_name == NULL) {
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-
-        Token colon;
-        if (expect_token(self, T_COLON, &colon) != 0) {
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        free_token(&colon);
-
-        Token type_token;
-        if (next_token(self, &type_token) != 0) {
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        DataType data_type;
-        int type_status = data_type_from_token(&type_token, &data_type);
-        free_token(&type_token);
-        if (type_status != 0) {
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-
-        Token *peeked;
-        if (peek_token(self, &peeked) == 0 && peeked->type == T_COMMA) {
-            Token comma;
-            next_token(self, &comma);
-            free_token(&comma);
-        }
-
-        FunctionArgument arg;
-        arg.name = arg_name;
-        arg.data_type = data_type;
-        if (function_arguments_push(&args, arg) != 0) {
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-    }
-
-    DataType *return_type = NULL;
-    Token next;
-    if (next_token(self, &next) != 0) {
-        free_function_arguments(&args);
-        free(name);
-        return 1;
-    }
-    if (next.type == T_EOF) {
-        free_token(&next);
-    } else if (next.type == T_COLON) {
-        free_token(&next);
-
-        Token type_token;
-        if (next_token(self, &type_token) != 0) {
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        DataType data_type;
-        int type_status = data_type_from_token(&type_token, &data_type);
-        free_token(&type_token);
-        if (type_status != 0) {
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        return_type = malloc(sizeof(DataType));
-        if (return_type == NULL) {
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        *return_type = data_type;
-    } else if (next.type == T_EQUALS) {
-        free_token(&next);
-    } else {
-        free_token(&next);
-        free_function_arguments(&args);
-        free(name);
-        return 1;
-    }
-
-    Token equal;
-    if (expect_token(self, T_EQUALS, &equal) != 0) {
-        free_function_arguments(&args);
-        free(name);
-        free(return_type);
-        return 1;
-    }
-    free_token(&equal);
-
-    FunctionSignature signature;
-    signature.name = name;
-    signature.return_type = return_type;
-    if (args.length == 0) {
-        free_function_arguments(&args);
-        signature.args = NULL;
-    } else {
-        signature.args = malloc(sizeof(FunctionArguments));
-        if (signature.args == NULL) {
-            free_function_arguments(&args);
-            free(name);
-            free(return_type);
-            return 1;
-        }
-        *signature.args = args;
-    }
-    DBG(&signature);
-
-    Ast body = {.parts = NULL, .length = 0, .capacity = 0};
-    while (start_indent > self->indent) {
-        Token body_token;
-        if (next_token(self, &body_token) != 0) {
-            free_ast_vec(&body);
-            free_function_signature(&signature);
-            return 1;
-        }
-        if (body_token.type == T_EOF) {
-            free_token(&body_token);
-            free_ast_vec(&body);
-            free_function_signature(&signature);
-            return 1;
-        }
-        AstPart function_body;
-        int body_status = parse_unknown(self, &body_token, &function_body);
-        free_token(&body_token);
-        if (body_status != 0) {
-            free_ast_vec(&body);
-            free_function_signature(&signature);
-            return 1;
-        }
-        if (ast_vec_push(&body, function_body) != 0) {
-            free_ast_part(&function_body);
-            free_ast_vec(&body);
-            free_function_signature(&signature);
-            return 1;
-        }
-    }
-
-    ast_part->tag = Function;
-    ast_part->Function.signature = signature;
-    ast_part->Function.body = body;
-    return 0;
 }
 
 int parse_import(Parser *self, AstPart *ast_part) {
@@ -746,158 +806,5 @@ int parse_import(Parser *self, AstPart *ast_part) {
 
     ast_part->tag = Import;
     ast_part->Import.name = name;
-    return 0;
-}
-
-int parse_variable(Parser *self, int mutable, AstPart *ast_part) {
-    // TODO: need to insert the var into the hash table
-    Token identifier;
-    if (expect_token(self, T_IDENTIFIER, &identifier) != 0) {
-        return 1;
-    }
-    char *name = strdup(identifier.value);
-    free_token(&identifier);
-    if (name == NULL) {
-        return 1;
-    }
-
-    DataType declared_type;
-    DataType *left_data_type = NULL;
-    Token *peeked;
-    if (peek_token(self, &peeked) == 0 && peeked->type == T_COLON) {
-        Token colon;
-        next_token(self, &colon);
-        free_token(&colon);
-
-        Token type_token;
-        if (next_token(self, &type_token) != 0) {
-            free(name);
-            return 1;
-        }
-        int type_status = data_type_from_token(&type_token, &declared_type);
-        free_token(&type_token);
-        if (type_status != 0) {
-            free(name);
-            return 1;
-        }
-        left_data_type = &declared_type;
-    }
-
-    Token equal;
-    if (expect_token(self, T_EQUALS, &equal) != 0) {
-        free(name);
-        return 1;
-    }
-    free_token(&equal);
-
-    Token variable;
-    if (next_token(self, &variable) != 0) {
-        free(name);
-        return 1;
-    }
-    if (variable.type == T_EOF) {
-        free_token(&variable);
-        free(name);
-        return 1;
-    }
-
-    VariableValue *binding_data_type = NULL;
-    if (variable.type == T_IDENTIFIER) {
-        char *right_name = strdup(variable.value);
-        free_token(&variable);
-        if (right_name == NULL) {
-            free(name);
-            return 1;
-        }
-
-        DataType right_declared_type;
-        DataType *right_data_type = NULL;
-        Token *right_peeked;
-        if (peek_token(self, &right_peeked) == 0 &&
-            right_peeked->type == T_COLON) {
-            Token colon;
-            next_token(self, &colon);
-            free_token(&colon);
-
-            Token type_token;
-            if (next_token(self, &type_token) != 0) {
-                free(right_name);
-                free(name);
-                return 1;
-            }
-            int type_status =
-                data_type_from_token(&type_token, &right_declared_type);
-            free_token(&type_token);
-            if (type_status != 0) {
-                free(right_name);
-                free(name);
-                return 1;
-            }
-            right_data_type = &right_declared_type;
-        }
-
-        int status = 0;
-        if (right_data_type != NULL) {
-            short *shadow_indent =
-                hashtable_get_indent(&self->hash_table, right_name);
-            if (shadow_indent != NULL) {
-                if (*shadow_indent < self->indent) {
-                    if (left_data_type != NULL) {
-                        if (*left_data_type != *right_data_type) {
-                            status = 1;
-                        } else {
-                            status = create_unknown_variable_value(
-                                left_data_type, &binding_data_type);
-                        }
-                    } else {
-                        status = create_unknown_variable_value(
-                            right_data_type, &binding_data_type);
-                        if (status == 0) {
-                            status = hashtable_insert(&self->hash_table,
-                                                      right_name, self->indent);
-                            if (status != 0) {
-                                free_variable_value(binding_data_type);
-                                binding_data_type = NULL;
-                            }
-                        }
-                    }
-                } else {
-                    status = 1;
-                }
-            } else {
-                status = create_unknown_variable_value(left_data_type,
-                                                       &binding_data_type);
-            }
-        } else {
-            status = create_unknown_variable_value(left_data_type,
-                                                   &binding_data_type);
-        }
-        free(right_name);
-        if (status != 0) {
-            free(name);
-            return 1;
-        }
-    } else {
-        DataTypeWithValue known_data_type;
-        int known_status =
-            data_type_with_value_from_token(self, &variable, &known_data_type);
-        free_token(&variable);
-        if (known_status != 0) {
-            free(name);
-            return 1;
-        }
-        if (create_known_variable_value(known_data_type, &binding_data_type) !=
-            0) {
-            free_data_type_with_value(&known_data_type);
-            free(name);
-            return 1;
-        }
-    }
-
-    ast_part->tag = Variable;
-    ast_part->Variable.mut = mutable;
-    ast_part->Variable.name = name;
-    ast_part->Variable.data_type = binding_data_type;
-    ast_part->Variable.indent = self->indent;
     return 0;
 }

@@ -42,6 +42,7 @@ typedef struct {
 } FunctionArguments;
 
 typedef struct {
+    short indent;
     char *name;
     FunctionArguments *args;
     DataType *return_type;
@@ -76,18 +77,80 @@ typedef enum {
     Unknown,
 } VariableValueTag;
 
-typedef struct {
+struct VariableValue {
     VariableValueTag tag;
     union {
         DataTypeWithValue Known;
         DataType Unknown;
     };
-} VariableValue;
+};
+
+typedef enum {
+    Operation_Addition,
+    Operation_Subtraction,
+    Operation_Multiplication,
+    Operation_Division,
+    Operation_Less,
+    Operation_Greater,
+} Operation;
+
+typedef struct ArithmeticPart ArithmeticPart;
+
+typedef enum {
+    ArithmeticPart_Operation,
+    ArithmeticPart_Int,
+    ArithmeticPart_Double,
+    ArithmeticPart_Identifier,
+    ArithmeticPart_Function,
+    ArithmeticPart_Unit,
+} ArithmeticPartTag;
+
+struct ArithmeticPart {
+    ArithmeticPartTag tag;
+    union {
+        // PERF: change to & instead of a box
+        // all references to any AstPart in the parser are valid for the entire
+        // lifetime of the Parser
+        struct {
+            Operation operation;
+            ArithmeticPart *left_side;
+            ArithmeticPart *right_side;
+        } Operation;
+
+        struct {
+            int value;
+        } Int;
+
+        struct {
+            float value;
+        } Double;
+
+        struct {
+            char *name;
+            DataType *data_type;
+        } Identifier;
+
+        struct {
+            FunctionSignature signature;
+        } Function;
+    };
+};
 
 typedef enum {
     Function,
     Import,
     Variable,
+    Greater,
+    Int,
+    Double,
+    String,
+    While,
+    Less,
+    GreaterEqual,
+    LessEqual,
+    Unit,
+    Statement,
+    Arithmetic,
 } AstPartTag;
 
 struct AstPart {
@@ -108,6 +171,31 @@ struct AstPart {
             VariableValue *data_type;
             short indent;
         } Variable;
+
+        struct {
+            int value;
+        } Int;
+
+        struct {
+            float value;
+        } Double;
+
+        struct {
+            char *value;
+        } String;
+
+        struct {
+            AstPart *condition;
+            Ast body;
+        } While;
+
+        struct {
+            // PERF: change to `&` later
+            HashtableEntry *left_side;
+            ArithmeticPart right_side;
+        } Statement;
+
+        ArithmeticPart Arithmetic;
     };
 };
 
@@ -137,6 +225,8 @@ void free_ast_vec(Ast *ast);
 
 void free_ast_part(AstPart *ast_part);
 
+void free_arithmetic_part(ArithmeticPart *arithmetic_part);
+
 void free_function_arguments(FunctionArguments *arguments);
 
 void free_function_signature(FunctionSignature *signature);
@@ -149,14 +239,28 @@ int parse_import(Parser *self, AstPart *ast_part);
 
 int parse_variable(Parser *self, int mut, AstPart *ast_part);
 
+int parse_statement(Parser *self, Token *identifier, DataType *left_data_type,
+                    ArithmeticPart *right_side);
+
+int parse_while(Parser *self, AstPart *ast_part);
+
 int expect_token(Parser *self, tType type, Token *token);
 
 int expect_keyword(Parser *self, tKeyword keyword, Token *token);
+
+int expect_indent(Parser *self);
+
+int read_data_type(Parser *self, DataType **data_type);
+
+int copy_data_type(DataType *data_type, DataType **copy);
 
 DataType data_type_from_data_type_with_value(const DataTypeWithValue *value);
 
 int data_type_with_value_from_token(Parser *self, const Token *token,
                                     DataTypeWithValue *data_type);
+
+int copy_data_type_with_value(DataTypeWithValue *value,
+                              DataTypeWithValue *copy);
 
 void free_data_type_with_value(DataTypeWithValue *data_type);
 
@@ -166,6 +270,13 @@ int create_known_variable_value(DataTypeWithValue data_type,
 int create_unknown_variable_value(DataType *data_type,
                                   VariableValue **variable_value);
 
+int copy_variable_value(VariableValue *value, VariableValue **copy);
+
 void free_variable_value(VariableValue *variable_value);
+
+int arithmetic_part_from_token(Parser *self, Token *token,
+                               ArithmeticPart *arithmetic_part);
+
+void ast_part_from_hashtable_entry(HashtableEntry *entry, AstPart *ast_part);
 
 #endif
