@@ -87,48 +87,50 @@ void hashtable_free(HashTable *self) {
     free(self->items);
 }
 
-int hashtable_get_index(HashTable *self, char *key, long *index) {
-    long found_index;
-    hashtable_get(self, key, &found_index);
+typedef enum {
+    ToFind_LastMatchingElement,
+    ToFind_FirstEmptySpace,
+} ToFind;
 
-    *index = found_index;
-    if ((size_t)found_index < HASH_TABLE_SIZE) {
-        return 0;
+static long hashtable_get_index(HashTable *self, char *key, ToFind to_find) {
+    unsigned long long hash = hash_key(key);
+    long index = (long)(hash % HASH_TABLE_SIZE);
+    long last_matching_index = index;
+    while (self->items[index] != NULL &&
+           strcmp(self->items[index]->name, key) != 0) {
+        index = (index + 1) % HASH_TABLE_SIZE;
     }
-    return 1;
+
+    switch (to_find) {
+    case ToFind_LastMatchingElement:
+        while (self->items[index] != NULL) {
+            if (strcmp(self->items[index]->name, key) == 0) {
+                last_matching_index = index;
+            }
+            index = (index + 1) % HASH_TABLE_SIZE;
+        }
+        break;
+    case ToFind_FirstEmptySpace:
+        while (self->items[index] != NULL) {
+            index = (index + 1) % HASH_TABLE_SIZE;
+        }
+        break;
+    }
+
+    return (HASH_TABLE_SIZE + last_matching_index - 1) % HASH_TABLE_SIZE;
 }
 
 HashtableEntry *hashtable_get(HashTable *self, char *key, long *index) {
-    unsigned long long hash = hash_key(key);
-    long found_index = (long)(hash % HASH_TABLE_SIZE);
-
-    // find first matching element
-    while (self->items[found_index] != NULL &&
-           strcmp(self->items[found_index]->name, key) != 0) {
-        found_index = (found_index + 1) % HASH_TABLE_SIZE;
-    }
-
-    // find last matching element as get returns the last element (shadowing)
-    // and insert inserts after the next element
-    while (self->items[found_index] != NULL &&
-           strcmp(self->items[found_index]->name, key) == 0) {
-        found_index = (found_index + 1) % HASH_TABLE_SIZE;
-    }
-
-    // we go one slot after the last element in the while loop above so when we
-    // find the last element, we need to subtract one to get to the actual last
-    // element
-    found_index -= 1;
-
+    long found_index =
+        hashtable_get_index(self, key, ToFind_LastMatchingElement);
     *index = found_index;
     return self->items[found_index];
 }
 
 void hashtable_insert(HashTable *self, HashtableEntry *key) {
     char *name = key->name;
-    long found_index;
-    hashtable_get(self, name, &found_index);
-    size_t index = (size_t)found_index;
+    size_t index =
+        (size_t)hashtable_get_index(self, name, ToFind_FirstEmptySpace);
 
     if (self->items[index] != NULL) {
         free_hashtable_entry(self->items[index]);
@@ -138,30 +140,48 @@ void hashtable_insert(HashTable *self, HashtableEntry *key) {
 
 int hashtable_delete(HashTable *self, char *key) {
     long found_index;
+    // NOTE: should we take ownership of the variable instead so that it cannot
+    // be used to delete the same index again?
     HashtableEntry *variable = hashtable_get(self, key, &found_index);
-    size_t index = (size_t)found_index;
+    long index = found_index;
     if (variable == NULL) {
         return 0;
     }
 
+    long target_index = index;
+    long source_index;
+    if (target_index < HASH_TABLE_SIZE - 1) {
+        source_index = target_index + 1;
+    } else {
+        source_index = (HASH_TABLE_SIZE + target_index + 1) % HASH_TABLE_SIZE;
+    }
+
     while (1) {
-        if (index + 1 >= HASH_TABLE_SIZE) {
-            fprintf(stderr,
-                    "panicked: index out of bounds: the len is %d but the "
-                    "index is %zu: %s:%d\n",
-                    HASH_TABLE_SIZE, index + 1, __FILE__, __LINE__);
-            abort();
-        }
-        HashtableEntry *next = self->items[index + 1];
-        self->items[index + 1] = NULL;
+        long next_index =
+            (HASH_TABLE_SIZE + source_index + 1) % HASH_TABLE_SIZE;
+        HashtableEntry *next = self->items[next_index];
+        self->items[next_index] = NULL;
         if (next == NULL) {
             break;
         }
-        if (self->items[index] != NULL) {
-            free_hashtable_entry(self->items[index]);
+        unsigned long long hash = hash_key(next->name);
+        if (hash <= (unsigned long long)target_index) {
+            if (target_index >= HASH_TABLE_SIZE) {
+                fprintf(stderr,
+                        "panicked: index out of bounds: the len is %d but the "
+                        "index is %ld: %s:%d\n",
+                        HASH_TABLE_SIZE, target_index, __FILE__, __LINE__);
+                abort();
+            }
+            if (self->items[target_index] != NULL) {
+                free_hashtable_entry(self->items[target_index]);
+            }
+            self->items[target_index] = next;
+            target_index = source_index;
+            source_index += 1;
+        } else {
+            free_hashtable_entry(next);
         }
-        self->items[index] = next;
-        index += 1;
     }
     return 0;
 }

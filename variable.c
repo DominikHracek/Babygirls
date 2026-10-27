@@ -60,6 +60,10 @@ static int handle_operation(Parser *self, ArithmeticPart **temp,
     return 0;
 }
 
+// TODO: actually implement this
+// NOTE: can we just return an `AstPart`? Because Int(i32) is already in AstPart
+// so the ArithmeticPart can just become yet another variant of the `ArtPart`
+// enum
 int parse_statement(Parser *self, Token *identifier, DataType *left_data_type,
                     ArithmeticPart *right_side) {
     if (identifier->type != T_IDENTIFIER) {

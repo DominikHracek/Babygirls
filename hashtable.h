@@ -21,8 +21,6 @@ HashTable hashtable_new(void);
 
 void hashtable_free(HashTable *self);
 
-int hashtable_get_index(HashTable *self, char *key, long *index);
-
 HashtableEntry *hashtable_get(HashTable *self, char *key, long *index);
 
 void hashtable_insert(HashTable *self, HashtableEntry *key);

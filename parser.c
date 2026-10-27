@@ -659,6 +659,8 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
                 return 1;
             }
             return 0;
+        // NOTE: this should be probably removed as there can only be a single
+        // import statement at the top of the file given the project description
         case KW_import:
             if (parse_import(self, ast_part) != 0) {
                 return 1;
@@ -717,6 +719,8 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
                 free(data_type);
                 return 1;
             }
+            // INFO: return type of a function, maybe change to an actual
+            // ReturnType AstPart enum variant?
             ast_part->tag = Statement;
             ast_part->Statement.left_side = NULL;
             ast_part->Statement.right_side.tag = ArithmeticPart_Identifier;
@@ -725,6 +729,14 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             return 0;
         } else {
             free(data_type);
+            // TODO: also possible that it's just a simple inline function like
+            //  def fn(x: Int, y: Int) -> Int {
+            //      x + y
+            //  }
+            //  or even just
+            //  def fn(x: Int) -> Int {
+            //      x
+            //  }
             if (parse_function(self, ast_part) != 0) {
                 return 1;
             }

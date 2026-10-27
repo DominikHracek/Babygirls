@@ -42,6 +42,8 @@ typedef struct {
 } FunctionArguments;
 
 typedef struct {
+    // NOTE: this can probably be dropped because, afaik, functions cannot be
+    // declared anywhere except indent 0
     short indent;
     char *name;
     FunctionArguments *args;
@@ -90,8 +92,12 @@ typedef enum {
     Operation_Subtraction,
     Operation_Multiplication,
     Operation_Division,
+    // NOTE: this should probably be Less/LessEqual
     Operation_Less,
+    // NOTE: this should probably be Greater/GreaterEqual
     Operation_Greater,
+    // TODO: add
+    // Equal // ==
 } Operation;
 
 typedef struct ArithmeticPart ArithmeticPart;
@@ -102,6 +108,8 @@ typedef enum {
     ArithmeticPart_Double,
     ArithmeticPart_Identifier,
     ArithmeticPart_Function,
+    // TODO: check if this is possible to happen and is correct - maybe a
+    // problem for semantic analysis?
     ArithmeticPart_Unit,
 } ArithmeticPartTag;
 
@@ -127,10 +135,18 @@ struct ArithmeticPart {
 
         struct {
             char *name;
+            // TODO: can this be unknown? It doesn't make sense for it to not
+            // be known, maybe unless to be inferred, check if can be changed to
+            // `DataType`
             DataType *data_type;
         } Identifier;
 
+        // BUG: probably remove as this can be expressed with the Identifier
+        // above, therefore this is probably not needed
+        // A return type of a function is the same as the `data_type` field of
+        // the Identifier enum variant above
         struct {
+            // BUG: same as above, probably to be removed
             FunctionSignature signature;
         } Function;
     };
