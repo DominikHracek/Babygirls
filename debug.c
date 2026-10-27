@@ -203,7 +203,7 @@ void debug_token(FILE *out, const Token *value, int indent) {
             fputs("Then", out);
             break;
         case KW_Unit:
-            fputs("Unit", out);
+            fputs("UnitKeyword", out);
             break;
         case KW_val:
             fputs("Val", out);
@@ -345,6 +345,8 @@ static void inner_function_arguments(FILE *out, const void *value, int indent) {
 void debug_function_signature(FILE *out, const FunctionSignature *value,
                               int indent) {
     fputs("FunctionSignature {\n", out);
+    pad(out, indent + 1);
+    fprintf(out, "is_main: %s,\n", value->is_main ? "true" : "false");
     pad(out, indent + 1);
     fprintf(out, "indent: %d,\n", (int)value->indent);
     pad(out, indent + 1);

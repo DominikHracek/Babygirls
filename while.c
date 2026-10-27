@@ -141,11 +141,6 @@ static int parse_condition(Parser *self, AstPart *ast_part) {
             fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
             abort();
         case T_KEY_WORD:
-            if (next.keyword == KW_Unit) {
-                fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__,
-                        __LINE__);
-                abort();
-            }
             free_token(&next);
             if (condition != NULL) {
                 free_arithmetic_part(condition);

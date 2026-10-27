@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-int parse_function(Parser *self, AstPart *ast_part) {
+int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     short function_indent = self->indent;
     Token fn_ident;
     if (expect_token(self, T_IDENTIFIER, &fn_ident) != 0) {
@@ -181,6 +181,7 @@ int parse_function(Parser *self, AstPart *ast_part) {
     }
 
     FunctionSignature signature;
+    signature.is_main = is_main;
     signature.indent = function_indent;
     signature.name = name;
     signature.return_type = return_type;
@@ -227,6 +228,12 @@ int parse_function(Parser *self, AstPart *ast_part) {
         AstPart function_body;
         int body_status = parse_unknown(self, &body_token, &function_body);
         free_token(&body_token);
+        if (body_status == 2) {
+            if (function_indent >= self->indent) {
+                break;
+            }
+            continue;
+        }
         if (body_status != 0) {
             continue;
         }
@@ -241,6 +248,6 @@ int parse_function(Parser *self, AstPart *ast_part) {
     ast_part->tag = Function;
     ast_part->Function.signature = signature;
     ast_part->Function.body = body;
-    DBG(ast_part);
+    // DBG(ast_part);
     return 0;
 }

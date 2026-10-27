@@ -18,6 +18,7 @@ int init_parser(Parser *self) {
     self->ast.parts = ast_part;
     self->has_peeked = 0;
     self->indent = 0;
+    self->main_found = 0;
     self->hash_table = hashtable_new();
     return 0;
 }
@@ -655,7 +656,7 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
     case T_KEY_WORD:
         switch (next->keyword) {
         case KW_def:
-            if (parse_function(self, ast_part) != 0) {
+            if (parse_function(self, 0, ast_part) != 0) {
                 return 1;
             }
             return 0;
@@ -684,7 +685,6 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
         case KW_Double:
         case KW_if:
         case KW_return:
-        case KW_Unit:
             fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
             abort();
         default:
@@ -709,9 +709,27 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
                 free(data_type);
                 return 1;
             }
+
+            // although this is semantic analysis' job, I'm checking for
+            // validity of the variable name regardless, cuz why not :)
+            long hashed_index;
+            HashtableEntry *hashed_entry =
+                hashtable_get(&self->hash_table, next->value, &hashed_index);
+            if (hashed_entry == NULL) {
+                free_arithmetic_part(&identifier);
+                free(data_type);
+                return 1;
+            }
+            HashtableEntry *left_side;
+            if (clone_hashtable_entry(hashed_entry, &left_side) != 0) {
+                free_arithmetic_part(&identifier);
+                free(data_type);
+                return 1;
+            }
             free(data_type);
-            ast_part->tag = Arithmetic;
-            ast_part->Arithmetic = identifier;
+            ast_part->tag = Statement;
+            ast_part->Statement.left_side = left_side;
+            ast_part->Statement.right_side = identifier;
             return 0;
         } else if (peek_token(self, &peeked) == 0 && peeked->type == T_LF) {
             char *name = strdup(next->value);
@@ -737,7 +755,10 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             //  def fn(x: Int) -> Int {
             //      x
             //  }
-            if (parse_function(self, ast_part) != 0) {
+            // BUG: this is most probably incorrect as this is not a function
+            // definition, but a function call, and will therefore most
+            // probably fail
+            if (parse_function(self, 0, ast_part) != 0) {
                 return 1;
             }
             return 0;
@@ -770,9 +791,31 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
     case T_MINUS:
     case T_PLUS:
     case T_EQUALS:
-    case T_AT:
         fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
         abort();
+    case T_AT: {
+        if (self->main_found) {
+            return 1;
+        }
+        Token main_identifier;
+        if (expect_token(self, T_IDENTIFIER, &main_identifier) != 0) {
+            return 1;
+        }
+        int is_main = strcmp(main_identifier.value, "main") == 0;
+        free_token(&main_identifier);
+        if (!is_main) {
+            return 1;
+        }
+        Token def_token;
+        if (expect_keyword(self, KW_def, &def_token) != 0) {
+            return 1;
+        }
+        free_token(&def_token);
+        if (parse_function(self, 1, ast_part) != 0) {
+            return 1;
+        }
+        return 0;
+    }
     default:
         return 1;
     }

@@ -21,6 +21,7 @@ typedef struct {
     int has_peeked;
     short indent;
     HashTable hash_table;
+    int main_found;
 } Parser;
 
 typedef enum {
@@ -42,6 +43,7 @@ typedef struct {
 } FunctionArguments;
 
 typedef struct {
+    int is_main;
     // NOTE: this can probably be dropped because, afaik, functions cannot be
     // declared anywhere except indent 0
     short indent;
@@ -249,7 +251,7 @@ void free_function_signature(FunctionSignature *signature);
 
 int parse_unknown(Parser *self, Token *next, AstPart *ast_part);
 
-int parse_function(Parser *self, AstPart *ast_part);
+int parse_function(Parser *self, int is_main, AstPart *ast_part);
 
 int parse_import(Parser *self, AstPart *ast_part);
 

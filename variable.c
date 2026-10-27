@@ -239,14 +239,6 @@ int parse_variable(Parser *self, int mut, AstPart *ast_part) {
         return 1;
     }
 
-    Token end_of_statement;
-    if (expect_token(self, T_LF, &end_of_statement) != 0) {
-        free_arithmetic_part(&right_side);
-        free_hashtable_entry(left_size_variable);
-        return 1;
-    }
-    free_token(&end_of_statement);
-
     left_size_variable->mut = mut;
     char *name = strdup(left_size_variable->name);
     if (name == NULL) {
