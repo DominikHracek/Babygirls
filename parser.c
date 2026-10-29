@@ -432,6 +432,7 @@ void free_variable_value(VariableValue *variable_value) {
 void free_function_arguments(FunctionArguments *arguments) {
     for (int i = 0; i < arguments->length; i++) {
         free(arguments->items[i].name);
+        free(arguments->items[i].data_type);
     }
     free(arguments->items);
 }
@@ -668,12 +669,12 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             }
             return 0;
         case KW_val:
-            if (parse_variable(self, 0, ast_part) != 0) {
+            if (parse_immutable_variable(self, ast_part) != 0) {
                 return 1;
             }
             return 0;
         case KW_var:
-            if (parse_variable(self, 1, ast_part) != 0) {
+            if (parse_mutable_variable(self, ast_part) != 0) {
                 return 1;
             }
             return 0;
@@ -699,70 +700,13 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
         if (read_data_type(self, &data_type) != 0) {
             return 1;
         }
-        Token *peeked;
-        if (peek_token(self, &peeked) == 0 && peeked->type == T_EQUALS) {
-            Token equal;
-            next_token(self, &equal);
-            free_token(&equal);
-            ArithmeticPart identifier;
-            if (parse_statement(self, next, data_type, &identifier) != 0) {
-                free(data_type);
-                return 1;
-            }
-
-            // although this is semantic analysis' job, I'm checking for
-            // validity of the variable name regardless, cuz why not :)
-            long hashed_index;
-            HashtableEntry *hashed_entry =
-                hashtable_get(&self->hash_table, next->value, &hashed_index);
-            if (hashed_entry == NULL) {
-                free_arithmetic_part(&identifier);
-                free(data_type);
-                return 1;
-            }
-            HashtableEntry *left_side;
-            if (clone_hashtable_entry(hashed_entry, &left_side) != 0) {
-                free_arithmetic_part(&identifier);
-                free(data_type);
-                return 1;
-            }
-            free(data_type);
-            ast_part->tag = Statement;
-            ast_part->Statement.left_side = left_side;
-            ast_part->Statement.right_side = identifier;
-            return 0;
-        } else if (peek_token(self, &peeked) == 0 && peeked->type == T_LF) {
-            char *name = strdup(next->value);
-            if (name == NULL) {
-                free(data_type);
-                return 1;
-            }
-            // INFO: return type of a function, maybe change to an actual
-            // ReturnType AstPart enum variant?
-            ast_part->tag = Statement;
-            ast_part->Statement.left_side = NULL;
-            ast_part->Statement.right_side.tag = ArithmeticPart_Identifier;
-            ast_part->Statement.right_side.Identifier.name = name;
-            ast_part->Statement.right_side.Identifier.data_type = data_type;
-            return 0;
-        } else {
-            free(data_type);
-            // TODO: also possible that it's just a simple inline function like
-            //  def fn(x: Int, y: Int) -> Int {
-            //      x + y
-            //  }
-            //  or even just
-            //  def fn(x: Int) -> Int {
-            //      x
-            //  }
-            // BUG: this is most probably incorrect as this is not a function
-            // definition, but a function call, and will therefore most
-            // probably fail
-            if (parse_function(self, 0, ast_part) != 0) {
-                return 1;
-            }
-            return 0;
+        int status =
+            parse_identifier(self, next, next->value, data_type, ast_part);
+        free(data_type);
+        if (status != 0) {
+            return 1;
         }
+        return 0;
     }
     case T_INTEGER:
         ast_part->tag = Int;
@@ -781,6 +725,9 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
         ast_part->tag = LessEqual;
         return 0;
     case T_STRING:
+        fprintf(stderr, "not yet implemented: %s: %s:%d\n", next->value,
+                __FILE__, __LINE__);
+        abort();
     case T_LEFT_PAREN:
     case T_RIGHT_PAREN:
     case T_DOT:

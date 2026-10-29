@@ -119,10 +119,11 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         hashtable_insert(&self->hash_table, entry);
 
         FunctionArgument arg;
+        arg.type = T_IDENTIFIER;
         arg.name = arg_name;
-        arg.data_type = *data_type;
-        free(data_type);
+        arg.data_type = data_type;
         if (function_arguments_push(&args, arg) != 0) {
+            free(data_type);
             free(arg_name);
             free_function_arguments(&args);
             free(name);
@@ -214,15 +215,11 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     while (function_indent < self->indent) {
         Token body_token;
         if (next_token(self, &body_token) != 0) {
-            free_ast_vec(&body);
-            free_function_signature(&signature);
-            return 1;
+            break;
         }
         if (body_token.type == T_EOF) {
             free_token(&body_token);
-            free_ast_vec(&body);
-            free_function_signature(&signature);
-            return 1;
+            break;
         }
 
         AstPart function_body;
@@ -248,6 +245,5 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     ast_part->tag = Function;
     ast_part->Function.signature = signature;
     ast_part->Function.body = body;
-    // DBG(ast_part);
     return 0;
 }

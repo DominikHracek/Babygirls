@@ -60,6 +60,117 @@ static int handle_operation(Parser *self, ArithmeticPart **temp,
     return 0;
 }
 
+static int handle_parenthesis(Parser *self, ArithmeticPart **temp) {
+    if (*temp != NULL && (*temp)->tag == ArithmeticPart_Identifier) {
+        char *name = (*temp)->Identifier.name;
+        DataType *data_type = (*temp)->Identifier.data_type;
+        FunctionArguments *args = malloc(sizeof(FunctionArguments));
+        if (args == NULL) {
+            return 1;
+        }
+        args->items = NULL;
+        args->length = 0;
+        args->capacity = 0;
+        while (1) {
+            Token arg;
+            if (next_token(self, &arg) != 0) {
+                break;
+            }
+            if (arg.type == T_EOF) {
+                free_token(&arg);
+                break;
+            }
+            if (arg.type != T_IDENTIFIER && arg.type != T_STRING &&
+                arg.type != T_INTEGER && arg.type != T_DOUBLE) {
+                free_token(&arg);
+                free_function_arguments(args);
+                free(args);
+                return 1;
+            }
+            FunctionArgument argument;
+            argument.type = arg.type;
+            argument.name = strdup(arg.value);
+            argument.data_type = NULL;
+            free_token(&arg);
+            if (argument.name == NULL) {
+                free_function_arguments(args);
+                free(args);
+                return 1;
+            }
+            if (argument.type == T_IDENTIFIER &&
+                read_data_type(self, &argument.data_type) != 0) {
+                free(argument.name);
+                free_function_arguments(args);
+                free(args);
+                return 1;
+            }
+            if (function_arguments_push(args, argument) != 0) {
+                free(argument.name);
+                free(argument.data_type);
+                free_function_arguments(args);
+                free(args);
+                return 1;
+            }
+            Token next;
+            if (next_token(self, &next) != 0) {
+                free_function_arguments(args);
+                free(args);
+                return 1;
+            }
+            if (next.type == T_COLON) {
+                free_token(&next);
+                continue;
+            }
+            if (next.type == T_RIGHT_PAREN) {
+                free_token(&next);
+                break;
+            }
+            free_token(&next);
+            free_function_arguments(args);
+            free(args);
+            return 1;
+        }
+
+        long hashed_index;
+        HashtableEntry *entry =
+            hashtable_get(&self->hash_table, name, &hashed_index);
+        if (entry == NULL) {
+            free_function_arguments(args);
+            free(args);
+            return 1;
+        }
+
+        FunctionSignature signature;
+        // This can be false as no function can call main.
+        // Main would have to be recursive for this to be a problem
+        signature.is_main = 0;
+        signature.indent = entry->indent;
+        signature.name = strdup(name);
+        if (signature.name == NULL) {
+            free_function_arguments(args);
+            free(args);
+            return 1;
+        }
+        signature.args = args;
+        if (copy_data_type(data_type, &signature.return_type) != 0) {
+            free(signature.name);
+            free_function_arguments(args);
+            free(args);
+            return 1;
+        }
+
+        free((*temp)->Identifier.name);
+        free((*temp)->Identifier.data_type);
+        (*temp)->tag = ArithmeticPart_Function;
+        (*temp)->Function.signature = signature;
+    } else {
+        fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
+        abort();
+    }
+    // TODO: add parentheses support for (x + y) * z
+    return 0;
+}
+
 // TODO: actually implement this
 // NOTE: can we just return an `AstPart`? Because Int(i32) is already in AstPart
 // so the ArithmeticPart can just become yet another variant of the `ArtPart`
@@ -129,7 +240,13 @@ int parse_statement(Parser *self, Token *identifier, DataType *left_data_type,
             free(temp);
             return 1;
         case T_LEFT_PAREN:
-        case T_RIGHT_PAREN:
+            free_token(&next);
+            if (handle_parenthesis(self, &temp) != 0) {
+                free_arithmetic_part(temp);
+                free(temp);
+                return 1;
+            }
+            break;
         case T_EQUALS:
         case T_GREATER:
         case T_GREATER_EQUAL:
@@ -176,7 +293,7 @@ int parse_statement(Parser *self, Token *identifier, DataType *left_data_type,
     return 0;
 }
 
-int parse_variable(Parser *self, int mut, AstPart *ast_part) {
+static int parse_variable(Parser *self, int mut, AstPart *ast_part) {
     Token identifier;
     if (expect_token(self, T_IDENTIFIER, &identifier) != 0) {
         return 1;
@@ -260,4 +377,12 @@ int parse_variable(Parser *self, int mut, AstPart *ast_part) {
     ast_part->Statement.left_side = left_size_variable;
     ast_part->Statement.right_side = right_side;
     return 0;
+}
+
+int parse_immutable_variable(Parser *self, AstPart *ast_part) {
+    return parse_variable(self, 0, ast_part);
+}
+
+int parse_mutable_variable(Parser *self, AstPart *ast_part) {
+    return parse_variable(self, 1, ast_part);
 }

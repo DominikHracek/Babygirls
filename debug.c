@@ -309,6 +309,23 @@ void debug_token(FILE *out, const Token *value, int indent) {
 
 void debug_function_argument(FILE *out, const FunctionArgument *value,
                              int indent) {
+    switch (value->type) {
+    case T_STRING:
+        debug_single(out, "String", indent, inner_str, value->name);
+        return;
+    case T_INTEGER: {
+        int number = (int)strtol(value->name, NULL, 10);
+        debug_single(out, "Int", indent, inner_int, &number);
+        return;
+    }
+    case T_DOUBLE: {
+        float number = strtof(value->name, NULL);
+        debug_single(out, "Double", indent, inner_f32, &number);
+        return;
+    }
+    default:
+        break;
+    }
     fputs("Identifier {\n", out);
     pad(out, indent + 1);
     fputs("name: ", out);
@@ -316,7 +333,7 @@ void debug_function_argument(FILE *out, const FunctionArgument *value,
     fputs(",\n", out);
     pad(out, indent + 1);
     fputs("data_type: ", out);
-    debug_option_data_type(out, &value->data_type, indent + 1);
+    debug_option_data_type(out, value->data_type, indent + 1);
     fputs(",\n", out);
     pad(out, indent);
     fputc('}', out);
