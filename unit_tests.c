@@ -80,6 +80,24 @@ void test_statement(void) {
     }
 }
 
+void test_error_unclosed_string(void) {
+    // simuluje chybovy vstup, chybi koncova uvozovka pred koncem radku
+    set_input_string("\"string not finished\n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
+void test_error_invalid_char(void) {
+    // simuluje chybovy znak ktery se v jazyce nevyskytuje
+    set_input_string("~\n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
 int main(void) {
     // 1. Inicializácia registra testov
     if (CUE_SUCCESS != CU_initialize_registry())
@@ -95,7 +113,9 @@ int main(void) {
     // 3. Pridanie konkrétnych testov do sady
     if ((NULL == CU_add_test(pSuite, "token_type", token_type)) ||
         (NULL == CU_add_test(pSuite, "test_statement", test_statement)) ||
-        (NULL == CU_add_test(pSuite, "token_kew_word", token_kew_word))) {
+        (NULL == CU_add_test(pSuite, "token_kew_word", token_kew_word)) ||
+        (NULL == CU_add_test(pSuite, "test_error_unclosed_string", test_error_unclosed_string))||
+        (NULL == CU_add_test(pSuite, "test_error_invalid_char", test_error_invalid_char))){
         CU_cleanup_registry();
         return CU_get_error();
     }
