@@ -256,8 +256,8 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part);
 
 int parse_import(Parser *self, AstPart *ast_part);
 
-int parse_statement(Parser *self, char *name, DataType *data_type,
-                    int *variable_mutability, AstPart *ast_part);
+int parse_statement(Parser *self, char *name, int *variable_mutability,
+                    AstPart *ast_part);
 
 int parse_while(Parser *self, AstPart *ast_part);
 

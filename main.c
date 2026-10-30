@@ -1,3 +1,4 @@
+#include "debug.h"
 #include "parser.h"
 
 int main(void) {
@@ -6,6 +7,10 @@ int main(void) {
         return 1;
     }
     int status = parse(&parser);
+    if (status == 0) {
+        Ast *ast = &parser.ast;
+        DBG(ast);
+    }
     free_parser(&parser);
     return status;
 }

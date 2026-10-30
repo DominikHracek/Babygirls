@@ -67,14 +67,34 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             return 1;
         }
 
-        DataType *data_type;
-        if (read_data_type(self, &data_type) != 0) {
+        Token colon;
+        if (expect_token(self, T_COLON, &colon) != 0) {
             free(arg_name);
             free_function_arguments(&args);
             free(name);
             return 1;
         }
+        free_token(&colon);
+
+        Token type_token;
+        if (next_token(self, &type_token) != 0) {
+            free(arg_name);
+            free_function_arguments(&args);
+            free(name);
+            return 1;
+        }
+        DataType *data_type = malloc(sizeof(DataType));
         if (data_type == NULL) {
+            free_token(&type_token);
+            free(arg_name);
+            free_function_arguments(&args);
+            free(name);
+            return 1;
+        }
+        int type_status = data_type_from_token(&type_token, data_type);
+        free_token(&type_token);
+        if (type_status != 0) {
+            free(data_type);
             free(arg_name);
             free_function_arguments(&args);
             free(name);
@@ -86,6 +106,11 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             Token comma;
             next_token(self, &comma);
             free_token(&comma);
+
+            Token skipped;
+            if (next_token(self, &skipped) == 0) {
+                free_token(&skipped);
+            }
         }
 
         HashtableEntry *entry = malloc(sizeof(HashtableEntry));

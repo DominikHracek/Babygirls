@@ -86,9 +86,8 @@ static void add_builtin_function(HashTable *self, char *name) {
                 __LINE__);
         abort();
     }
-    DataTypeWithValue unit;
-    unit.tag = DataTypeWithValue_Unit;
-    if (create_known_variable_value(unit, &entry->data_type) != 0) {
+    DataType unit = DataType_Unit;
+    if (create_unknown_variable_value(&unit, &entry->data_type) != 0) {
         fprintf(stderr, "panicked: memory allocation failed: %s:%d\n", __FILE__,
                 __LINE__);
         abort();

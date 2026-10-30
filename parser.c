@@ -1,6 +1,7 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+#include "debug.h"
 #include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
@@ -580,14 +581,9 @@ int arithmetic_part_from_token(Parser *self, Token *token,
         if (name == NULL) {
             return 1;
         }
-        DataType *data_type;
-        if (read_data_type(self, &data_type) != 0) {
-            free(name);
-            return 1;
-        }
         arithmetic_part->tag = ArithmeticPart_Identifier;
         arithmetic_part->Identifier.name = name;
-        arithmetic_part->Identifier.data_type = data_type;
+        arithmetic_part->Identifier.data_type = NULL;
         return 0;
     }
     case T_INTEGER:
@@ -626,6 +622,7 @@ int parse(Parser *self) {
             free_token(&next);
             break;
         }
+        DBG(&next);
 
         AstPart ast_part;
         int status = parse_unknown(self, &next, &ast_part);
@@ -673,16 +670,10 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
                 return 1;
             }
-            DataType *data_type;
-            if (read_data_type(self, &data_type) != 0) {
-                free_token(&name_token);
-                return 1;
-            }
             int mutability = 0;
-            int status = parse_statement(self, name_token.value, data_type,
-                                         &mutability, ast_part);
+            int status =
+                parse_statement(self, name_token.value, &mutability, ast_part);
             free_token(&name_token);
-            free(data_type);
             if (status != 0) {
                 return 1;
             }
@@ -693,16 +684,10 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
                 return 1;
             }
-            DataType *data_type;
-            if (read_data_type(self, &data_type) != 0) {
-                free_token(&name_token);
-                return 1;
-            }
             int mutability = 1;
-            int status = parse_statement(self, name_token.value, data_type,
-                                         &mutability, ast_part);
+            int status =
+                parse_statement(self, name_token.value, &mutability, ast_part);
             free_token(&name_token);
-            free(data_type);
             if (status != 0) {
                 return 1;
             }
@@ -726,13 +711,7 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
         ast_part->Double.value = strtof(next->value, NULL);
         return 0;
     case T_IDENTIFIER: {
-        DataType *data_type;
-        if (read_data_type(self, &data_type) != 0) {
-            return 1;
-        }
-        int status =
-            parse_statement(self, next->value, data_type, NULL, ast_part);
-        free(data_type);
+        int status = parse_statement(self, next->value, NULL, ast_part);
         if (status != 0) {
             return 1;
         }

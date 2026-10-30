@@ -160,6 +160,10 @@ void debug_data_type_with_value(FILE *out, const DataTypeWithValue *value,
 }
 
 void debug_variable_value(FILE *out, const VariableValue *value, int indent) {
+    if (value == NULL) {
+        fputs("None", out);
+        return;
+    }
     if (value->tag == Known) {
         debug_single(out, "Known", indent, inner_data_type_with_value,
                      &value->Known);
