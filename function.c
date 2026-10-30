@@ -200,6 +200,28 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         *signature.args = args;
     }
 
+    HashtableEntry *function_entry = malloc(sizeof(HashtableEntry));
+    if (function_entry == NULL) {
+        free_function_signature(&signature);
+        return 1;
+    }
+    function_entry->mut = 0;
+    function_entry->name = strdup(name);
+    if (function_entry->name == NULL) {
+        free(function_entry);
+        free_function_signature(&signature);
+        return 1;
+    }
+    if (create_unknown_variable_value(return_type,
+                                      &function_entry->data_type) != 0) {
+        free(function_entry->name);
+        free(function_entry);
+        free_function_signature(&signature);
+        return 1;
+    }
+    function_entry->indent = function_indent;
+    hashtable_insert(&self->hash_table, function_entry);
+
     Token end_of_statement;
     if (expect_token(self, T_LF, &end_of_statement) != 0) {
         free_function_signature(&signature);
@@ -232,7 +254,9 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             continue;
         }
         if (body_status != 0) {
-            continue;
+            free_ast_vec(&body);
+            free_function_signature(&signature);
+            return 1;
         }
         if (ast_vec_push(&body, function_body) != 0) {
             free_ast_part(&function_body);

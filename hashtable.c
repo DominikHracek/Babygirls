@@ -72,9 +72,49 @@ void free_hashtable_entry(HashtableEntry *entry) {
     free(entry);
 }
 
+static void add_builtin_function(HashTable *self, char *name) {
+    HashtableEntry *entry = malloc(sizeof(HashtableEntry));
+    if (entry == NULL) {
+        fprintf(stderr, "panicked: memory allocation failed: %s:%d\n", __FILE__,
+                __LINE__);
+        abort();
+    }
+    entry->mut = 0;
+    entry->name = strdup(name);
+    if (entry->name == NULL) {
+        fprintf(stderr, "panicked: memory allocation failed: %s:%d\n", __FILE__,
+                __LINE__);
+        abort();
+    }
+    DataTypeWithValue unit;
+    unit.tag = DataTypeWithValue_Unit;
+    if (create_known_variable_value(unit, &entry->data_type) != 0) {
+        fprintf(stderr, "panicked: memory allocation failed: %s:%d\n", __FILE__,
+                __LINE__);
+        abort();
+    }
+    entry->indent = 0;
+    hashtable_insert(self, entry);
+}
+
+static void prepopulate_builtin_functions(HashTable *self) {
+    add_builtin_function(self, "print");
+    add_builtin_function(self, "readInt");
+    add_builtin_function(self, "readLine");
+    add_builtin_function(self, "readDouble");
+    add_builtin_function(self, "toStr");
+    add_builtin_function(self, "toInt");
+    add_builtin_function(self, "strLength");
+    add_builtin_function(self, "subStr");
+    add_builtin_function(self, "ord");
+    add_builtin_function(self, "chr");
+}
+
 HashTable hashtable_new(void) {
     HashTable hashtable;
     hashtable.items = calloc(HASH_TABLE_SIZE, sizeof(HashtableEntry *));
+    hashtable.length = 0;
+    prepopulate_builtin_functions(&hashtable);
     return hashtable;
 }
 
@@ -132,10 +172,16 @@ void hashtable_insert(HashTable *self, HashtableEntry *key) {
     size_t index =
         (size_t)hashtable_get_index(self, name, ToFind_FirstEmptySpace);
 
+    // TODO: finish
+    // I'm doing this the expensive way for now instead of in-place
+    // Create a new hash table with a capacity twice as big and re-hash
+    // everything
+
     if (self->items[index] != NULL) {
         free_hashtable_entry(self->items[index]);
     }
     self->items[index] = key;
+    self->length += 1;
 }
 
 int hashtable_delete(HashTable *self, char *key) {
@@ -183,6 +229,7 @@ int hashtable_delete(HashTable *self, char *key) {
             free_hashtable_entry(next);
         }
     }
+    self->length -= 1;
     return 0;
 }
 

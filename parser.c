@@ -668,16 +668,46 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
                 return 1;
             }
             return 0;
-        case KW_val:
-            if (parse_immutable_variable(self, ast_part) != 0) {
+        case KW_val: {
+            Token name_token;
+            if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
+                return 1;
+            }
+            DataType *data_type;
+            if (read_data_type(self, &data_type) != 0) {
+                free_token(&name_token);
+                return 1;
+            }
+            int mutability = 0;
+            int status = parse_statement(self, name_token.value, data_type,
+                                         &mutability, ast_part);
+            free_token(&name_token);
+            free(data_type);
+            if (status != 0) {
                 return 1;
             }
             return 0;
-        case KW_var:
-            if (parse_mutable_variable(self, ast_part) != 0) {
+        }
+        case KW_var: {
+            Token name_token;
+            if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
+                return 1;
+            }
+            DataType *data_type;
+            if (read_data_type(self, &data_type) != 0) {
+                free_token(&name_token);
+                return 1;
+            }
+            int mutability = 1;
+            int status = parse_statement(self, name_token.value, data_type,
+                                         &mutability, ast_part);
+            free_token(&name_token);
+            free(data_type);
+            if (status != 0) {
                 return 1;
             }
             return 0;
+        }
         case KW_while:
             if (parse_while(self, ast_part) != 0) {
                 return 1;
@@ -701,7 +731,7 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             return 1;
         }
         int status =
-            parse_identifier(self, next, next->value, data_type, ast_part);
+            parse_statement(self, next->value, data_type, NULL, ast_part);
         free(data_type);
         if (status != 0) {
             return 1;
@@ -725,9 +755,12 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
         ast_part->tag = LessEqual;
         return 0;
     case T_STRING:
-        fprintf(stderr, "not yet implemented: %s: %s:%d\n", next->value,
-                __FILE__, __LINE__);
-        abort();
+        ast_part->tag = String;
+        ast_part->String.value = strdup(next->value);
+        if (ast_part->String.value == NULL) {
+            return 1;
+        }
+        return 0;
     case T_LEFT_PAREN:
     case T_RIGHT_PAREN:
     case T_DOT:
@@ -744,6 +777,8 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
         if (self->main_found) {
             return 1;
         }
+        self->main_found = 1;
+
         Token main_identifier;
         if (expect_token(self, T_IDENTIFIER, &main_identifier) != 0) {
             return 1;

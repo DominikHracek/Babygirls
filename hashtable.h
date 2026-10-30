@@ -13,8 +13,11 @@ typedef struct {
     short indent;
 } HashtableEntry;
 
+// TODO: change it to be heap allocated and fix moving elements when stretching
+// the size of the vec - means this needs to be changed to be a vec
 typedef struct {
     HashtableEntry **items;
+    size_t length;
 } HashTable;
 
 HashTable hashtable_new(void);
