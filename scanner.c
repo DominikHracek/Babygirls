@@ -2,7 +2,7 @@
 * @file scanner.c
 * @author Veronika Cerna <xcernav00>
 * @brief Implementace lexikalniho analyzatoru jazyka IFJ26
-* ccanner je rozdelen do dvou fazi: 
+* scanner je rozdelen do dvou fazi: 
 * first_next_token stavovy automat ktery cte znaky a sklada tokeny
 * get_next_token hlavni funkce, ktera obaluje vysledek stvoveho automatu a z odsazeni vytvari rokeny
 */
@@ -21,7 +21,8 @@ typedef enum {
     STATE_EXP_SIGN, ///< precteno znamenko exponentu
     STATE_EXP_DIGITS, ///< prectena cislice v exponentu
     STATE_IDENTIFIER, ///< identifikator/ klicove slovo
-    STATE_STRING, ///< obycejny retezec "..."
+    STATE_STRING_START, ///< obycejny retezec "..."
+    STATE_STRING_END,
     STATE_STRING_ESC, ///< za zpetnym lomitkem v retezci
     STATE_BLOCK_STRING, ///< viceradkovy retezec """..."""
     STATE_DIVIDED, ///< precteno /
@@ -30,7 +31,27 @@ typedef enum {
     STATE_EQUALS, ///< precteno =
     STATE_BANG, ///< precteno !
     STATE_LINE_COM, ///< radkovy komentar //
-    STATE_BLOCK_COM ///< blokovy komentar
+    STATE_BLOCK_COM, ///< blokovy komentar
+    STATE_PLUS,
+    STATE_MINUS,
+    STATE_MULTIPLY,
+    STATE_LEFT_PAREN,
+    STATE_RIGHT_PAREN,
+    STATE_COMMA,
+    STATE_SEMICOLON,
+    STATE_COLON,
+    STATE_AT,
+    STATE_EOF,
+    STATE_LF,
+    STATE_LESS_EQUAL,
+    STATE_GREATER_EQUAL,
+    STATE_IS_EQUAL,
+    STATE_IS_NOT_EQUAL,
+    STATE_AMPERSAND,
+    STATE_AND,
+    STATE_PIPE,
+    STATE_OR
+
 } state;
 
 //OSETRENI CTENI VSTUPU//////////////////////////////////////////////////////////////////
@@ -54,8 +75,8 @@ static int next_char(void){
 }
 
 /**
-* @brief Vrati znak zpet do pushback bufferu aby nebyl cten znovu next_chat() 
-* EOF se nevraci. Pri vrceni'\n' se line_cnt snizi. VIce znaku se vraci opacne nez byly cteny 
+* @brief Vrati znak zpet do pushback bufferu aby nebyl cten znovu next_char() 
+* EOF se nevraci. Pri vrceni'\n' se line_cnt snizi. Vice znaku se vraci opacne nez byly cteny 
 * @param c Vraceny znak
 */
 static void return_char(int c){
@@ -73,7 +94,7 @@ static void return_char(int c){
 //TOKENY A CHYBY////////////////////////////////////////////////////////
 
 /** 
-* @brief Inicializace tokenu, nastaveni neutralniho typu, klicoveho slova, prazdna valu, kapacita 8
+* @brief Inicializace tokenu, nastaveni neutralniho typu, klicoveho slova, prazdna value, kapacita 8
 * Pri selhani alokace vypise error a konci program
 * @param token Token k inicializaci
 */
@@ -95,7 +116,8 @@ void init_token(Token *token){
 * @brief Prida znak na konec valu, pokud neni misto je zdvojnasobena kapacita
 * Pri selhani alokace vypise error a konci program
 * @param token Token do jehoz value se pridava znak
-* @param c Pridavany znak */
+* @param c Pridavany znak 
+*/
 void add_char(Token *token, char c){
     if(token->length + 1 >= token->capacity){
         size_t new_cap = token->capacity * 2;
@@ -245,18 +267,16 @@ static int first_next_token(Token *token){
             token->line = line_cnt - (c == '\n');       // radek zacatku tokenu
 
             if(c == EOF){
-                token->type = T_EOF;
-                return 0;
+                current_state = STATE_EOF;
             }
             else if(c == '\n'){
-                token->type = T_LF;
-                return 0;
+                current_state = STATE_LF;
             }
             else if(isdigit(c)){
                 add_char(token, (char)c);
                 current_state = STATE_INTEGER;
             }
-            else if(c == '.'){
+            else if(c == '.'){ //?????????????????????????????? muzu predelat or not
                 int n = next_char();
                 if(isdigit(n)){
                     add_char(token, '.');
@@ -290,49 +310,31 @@ static int first_next_token(Token *token){
                 }
             }
             else if(c == '+'){ 
-                add_char(token, '+'); 
-                token->type = T_PLUS;     
-                return 0; 
+                current_state = STATE_PLUS;
             }
             else if(c == '-'){ 
-                add_char(token, '-'); 
-                token->type = T_MINUS;    
-                return 0; 
+                current_state = STATE_MINUS;
             }
             else if(c == '*'){ 
-                add_char(token, '*'); 
-                token->type = T_MULTIPLY; 
-                return 0; 
+                current_state = STATE_MULTIPLY; 
             }
             else if(c == '('){ 
-                add_char(token, '('); 
-                token->type = T_LEFT_PAREN;  
-                return 0; 
+                current_state = STATE_LEFT_PAREN;
             }
             else if(c == ')'){ 
-                add_char(token, ')'); 
-                token->type = T_RIGHT_PAREN; 
-                return 0; 
+                current_state = STATE_RIGHT_PAREN;
             }
             else if(c == ','){ 
-                add_char(token, ','); 
-                token->type = T_COMMA;     
-                return 0; 
+                current_state = STATE_COMMA; 
             }
             else if(c == ';'){ 
-                add_char(token, ';'); 
-                token->type = T_SEMICOLON; 
-                return 0; 
+                current_state = STATE_SEMICOLON; 
             }
             else if(c == ':'){ 
-                add_char(token, ':'); 
-                token->type = T_COLON;     
-                return 0; 
+                current_state = STATE_COLON; 
             }
             else if(c == '@'){ 
-                add_char(token, '@'); 
-                token->type = T_AT;        
-                return 0; 
+                current_state = STATE_AT;
             }
             else if(c == '/'){
                 add_char(token, '/'); 
@@ -353,6 +355,15 @@ static int first_next_token(Token *token){
             else if(c == '!'){ 
                 add_char(token, '!'); 
                 current_state = STATE_BANG; 
+            }
+            //zase kvuli rozsireni boolthen
+            else if(c == '&'){
+                add_char(token, '&');
+                current_state = STATE_AMPERSAND;
+            }
+            else if(c == '|' ){
+                add_char(token, '|');
+                current_state = STATE_PIPE;
             }
             else{
                 lex_error(token, line_cnt);             // neznamy znak
@@ -472,10 +483,9 @@ static int first_next_token(Token *token){
 
 //STRINGY//////////////////////////////////////////////////////////////////////////
 
-        case STATE_STRING:
+        case STATE_STRING_START:
             if(c == '"'){
-                token->type = T_STRING;
-                return 0;
+                current_state = STATE_STRING_END;
             }
             else if(c == '\\'){
                 current_state = STATE_STRING_ESC;
@@ -486,6 +496,11 @@ static int first_next_token(Token *token){
             else{
                 add_char(token, (char)c);
             }
+            break;
+
+        case STATE_STRING_END:
+            token->type = T_STRING;
+            return 0;
             break;
 
         case STATE_STRING_ESC:
@@ -560,42 +575,41 @@ static int first_next_token(Token *token){
 
         case STATE_LESS:
             if(c == '='){ 
-                add_char(token, '='); 
-                token->type = T_LESS_EQUAL; 
-                return 0; 
+                current_state = STATE_LESS_EQUAL; 
             }
             return_char(c); 
             token->type = T_LESS; 
             return 0;
+            break;
 
         case STATE_GREATER:
             if(c == '='){ 
-                add_char(token, '='); 
-                token->type = T_GREATER_EQUAL; 
-                return 0; 
+                current_state = STATE_GREATER_EQUAL;
             }
             return_char(c); 
             token->type = T_GREATER; 
             return 0;
+            break;
 
         case STATE_EQUALS:
             if(c == '='){ 
-                add_char(token, '='); 
-                token->type = T_IS_EQUAL; 
-                return 0; 
+                current_state = STATE_IS_EQUAL;
             }
             return_char(c); 
             token->type = T_EQUALS; 
             return 0;
+            break;
 
+        //TOHLE CELE KVULI ROZIRENI BOOLTHEN
         case STATE_BANG:
             if(c == '='){ 
-                add_char(token, '='); 
-                token->type = T_IS_NOT_EQUAL; 
-                return 0; 
+                current_state = STATE_IS_NOT_EQUAL;
             }
+            //token->type = T_BANG;
+            //return 0;
             lex_error(token, line_cnt);   // !!!! ROZSIRENI BOOLTHEN
             break;
+        
 
 //KOMETARE///////////////////////////////////////////////////////////////////////////
 
@@ -643,7 +657,127 @@ static int first_next_token(Token *token){
                 } else return_char(n);
             }
             break;
-        }
+
+// DODELAVANI DALSICH STATES
+
+            case STATE_EOF:
+                token->type = T_EOF;
+                return 0;
+                break;
+            
+            case STATE_LF:
+                token->type = T_LF;
+                return 0;
+                break;
+                
+
+            case STATE_PLUS:
+                add_char(token, '+'); 
+                token->type = T_PLUS;     
+                return 0; 
+                break;
+
+            case STATE_MINUS:
+                add_char(token, '-'); 
+                token->type = T_MINUS;    
+                return 0; 
+                break;
+
+            case STATE_MULTIPLY:
+                add_char(token, '*'); 
+                token->type = T_MULTIPLY; 
+                return 0; 
+                break;
+                
+            case STATE_LEFT_PAREN:
+                add_char(token, '('); 
+                token->type = T_LEFT_PAREN;  
+                return 0;
+                break;
+
+            case STATE_RIGHT_PAREN:
+                add_char(token, ')'); 
+                token->type = T_RIGHT_PAREN; 
+                return 0;
+                break; 
+
+            case STATE_COMMA:
+                add_char(token, ','); 
+                token->type = T_COMMA;     
+                return 0;
+                break;
+
+            case STATE_SEMICOLON:
+                add_char(token, ';'); 
+                token->type = T_SEMICOLON; 
+                return 0;
+                break;
+
+            case STATE_COLON:
+                add_char(token, ':'); 
+                token->type = T_COLON;     
+                return 0; 
+                break;
+
+            case STATE_AT:
+                add_char(token, '@'); 
+                token->type = T_AT;        
+                return 0;
+                break;
+                
+            case STATE_LESS_EQUAL:
+                add_char(token, '='); 
+                token->type = T_LESS_EQUAL; 
+                return 0; 
+                break;
+                
+            case STATE_GREATER_EQUAL:
+                add_char(token, '='); 
+                token->type = T_GREATER_EQUAL; 
+                return 0;
+                break;
+                
+            case STATE_IS_EQUAL:
+                add_char(token, '='); 
+                token->type = T_IS_EQUAL; 
+                return 0;
+            
+            case STATE_IS_NOT_EQUAL:
+                add_char(token, '='); 
+                token->type = T_IS_NOT_EQUAL; 
+                return 0; 
+                break;
+
+            case STATE_AMPERSAND:
+                if(c =='&'){
+                    current_state = STATE_AND;
+                }
+                else{
+                    lex_error(token, line_cnt);
+                }
+                break;
+            
+            case STATE_AND:
+                add_char(token, '&');
+                token->type = T_AND;
+                return 0;
+                break;
+
+            case STATE_PIPE:
+                if(c == '|'){
+                    current_state = STATE_OR;
+                }
+                else{
+                    lex_error(token, line_cnt);
+                }
+                break;
+            
+            case STATE_OR:
+                add_char(token, '|')
+                token->type = T_OR;
+                return 0;
+                break;
+        }           
     }
 }
 
@@ -712,7 +846,8 @@ static int read_indent(void){
 * Kazde volani vrati jeden token v poradi T_LF (pokud posledni radek nekoncil novym radkem),
 * T_DEDENT, T_EOF 
 * @param token Vraceny token
-* @return Vzdy 0*/
+* @return Vzdy 0
+*/
 static int finish_eof(Token *token){
     if(!last_was_lf){
         last_was_lf = 1;

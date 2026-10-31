@@ -80,8 +80,10 @@ typedef enum {
     T_SEMICOLON,        ///< ;
     T_COLON,            ///< :
     T_DOT,              ///< .
-    T_AT                ///< @
+    T_AT,               ///< @
 
+    T_AND,              ///< &&
+    T_OR                ///< ||
 
 } tType;
 /**
