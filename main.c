@@ -5,7 +5,7 @@ int main(void){
     Token t;
 
     if(get_next_token(&t) == 1){
-        exit(LEXICAL_ANALYSIS_ERROR)
+        exit(LEXICAL_ANALYSIS_ERROR);
     }
     while(t.type != T_EOF){
         printf("line %d type %d KW %d [%s]\n", t.line, t.type, t.keyword, t.value);

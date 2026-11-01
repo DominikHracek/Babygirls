@@ -118,14 +118,14 @@ void add_char(Token *token, char c);
 void free_token(Token *token);
 
 /**
-* @brief Zjisti, jestli se jedna o klicove slovo nebo identifkator
+* @brief Zjisti, jestli se jedna o klicove slovo nebo identifikator
 * @param str Text identifikatoru
 * @return Odpovidajici klicove slovo */
 tKeyword match_kw(const char *str);
 
 /**
 * @brief Ohlasi lexikalni chyby a ukonci program
-* Vypise zpravu na stderr, pripadne uvolni token a zavola exit err
+* Vypise zpravu na stderr, pripadne uvolni token
 * @param Token tokenk uvolneni, nebo NULL
 * @param line Cislo radku kde chyba nastala */
 void lex_error(Token *token, int line);
@@ -134,7 +134,7 @@ void lex_error(Token *token, int line);
 * @brief Nacteni dalsiho tokenu ze standardniho vstupu
 * 1 volani == 1 token
 * @param Token token
-* @return int  0 indikujici uspesne probehnuti funkce
+* @return 0 pri bezchybnem probehnuti funkce, 1 pokud nastane lexikalni error
 */
 int get_next_token(Token *token);
 

@@ -206,13 +206,14 @@ tKeyword match_kw(const char *str){
 * Po _ musi nasledovat cislice, jinak nastava lexikalni chyba. Podrzitko do value npridavame  
 * @param t Rozpracovany token
 */
-static void underscore_digit(Token *t){
+static int underscore_digit(Token *t){
     int n = next_char();
     if(!isdigit(n)) {
         lex_error(t, line_cnt);
         return 1; 
     }
     add_char(t, (char)n);
+    return 0;
 }
 
 /**
@@ -221,20 +222,22 @@ static void underscore_digit(Token *t){
 * @param t Rozpracovany token
 */
 //pravidlo ze zadani
-static void check_rest_of_line(Token *t){
+static int check_rest_of_line(Token *t){
     int c;
     while((c = next_char()) == ' ' || c == '\t');
     if(c == '/'){
         int n = next_char();
         return_char(n);
         if(n == '/'){ 
-            return_char(c); return; 
+            return_char(c); 
+            return 0; 
         }
         lex_error(t, line_cnt);
         return 1;
     }
     if(c == '\n' || c == EOF){ 
-        return_char(c); return 1; 
+        return_char(c); 
+        return 0; 
     }
     lex_error(t, line_cnt);
     return 1;
@@ -382,8 +385,10 @@ static int first_next_token(Token *token){
             }
             else{
                 return_char(c);
-                if(token->length == 1 && token->value[0] == '_')
+                if(token->length == 1 && token->value[0] == '_'){
                     lex_error(token, line_cnt);                // samotne _
+                    return 1;
+                }
                 token->keyword = match_kw(token->value);
                 token->type = (token->keyword != KW_0) ? T_KEY_WORD : T_IDENTIFIER;
                 return 0;
@@ -397,7 +402,9 @@ static int first_next_token(Token *token){
                 add_char(token, (char)c);
             }
             else if(c == '_'){
-                underscore_digit(token);
+                if(underscore_digit(token)){
+                    return 1;
+                }
             }
             else if(c == '.'){
                 int n = next_char();
@@ -429,7 +436,9 @@ static int first_next_token(Token *token){
                 add_char(token, (char)c);
             }
             else if(c == '_'){
-                underscore_digit(token);
+                if(underscore_digit(token)){
+                    return 1;
+                }
             }
             else if(c == 'e' || c == 'E'){
                 add_char(token, (char)c);
@@ -479,7 +488,9 @@ static int first_next_token(Token *token){
                 add_char(token, (char)c);
             }
             else if(c == '_'){
-                underscore_digit(token);
+                if(underscore_digit(token)){
+                    return 1;
+                }
             }
             else if(c == 'd' || c == 'D'){
                 int n = next_char();
@@ -513,6 +524,7 @@ static int first_next_token(Token *token){
             break;
 
         case STATE_STRING_END:
+            return_char(c);
             token->type = T_STRING;
             return 0;
             break;
@@ -593,27 +605,33 @@ static int first_next_token(Token *token){
             if(c == '='){ 
                 current_state = STATE_LESS_EQUAL; 
             }
-            return_char(c); 
-            token->type = T_LESS; 
-            return 0;
+            else{
+                return_char(c); 
+                token->type = T_LESS; 
+                return 0;
+            }
             break;
 
         case STATE_GREATER:
             if(c == '='){ 
                 current_state = STATE_GREATER_EQUAL;
             }
-            return_char(c); 
-            token->type = T_GREATER; 
-            return 0;
+            else{
+                return_char(c); 
+                token->type = T_GREATER; 
+                return 0;
+            }
             break;
 
         case STATE_EQUALS:
             if(c == '='){ 
                 current_state = STATE_IS_EQUAL;
             }
-            return_char(c); 
-            token->type = T_EQUALS; 
-            return 0;
+            else{
+                return_char(c); 
+                token->type = T_EQUALS; 
+                return 0;
+            }
             break;
 
         //TOHLE CELE KVULI ROZIRENI BOOLTHEN
@@ -623,8 +641,10 @@ static int first_next_token(Token *token){
             }
             //token->type = T_BANG;
             //return 0;
-            lex_error(token, line_cnt);   // !!!! ROZSIRENI BOOLTHEN
+            else{
+                lex_error(token, line_cnt);   // !!!! ROZSIRENI BOOLTHEN
             return 1;
+            }
             break;
         
 
@@ -666,7 +686,9 @@ static int first_next_token(Token *token){
                     if(--depth == 0){
                         reset_token(token);
                         if(comment_lf){
-                            check_rest_of_line(token);
+                            if(check_rest_of_line(token)){
+                                return 1;
+                            }
                             token->type = T_LF;      // chova se jako konec radku
                             return 0;
                         }
@@ -679,88 +701,103 @@ static int first_next_token(Token *token){
 // DODELAVANI DALSICH STATES
 
             case STATE_EOF:
+                return_char(c);
                 token->type = T_EOF;
                 return 0;
                 break;
             
             case STATE_LF:
+                return_char(c);
                 token->type = T_LF;
                 return 0;
                 break;
                 
 
             case STATE_PLUS:
+                return_char(c);
                 add_char(token, '+'); 
                 token->type = T_PLUS;     
                 return 0; 
                 break;
 
             case STATE_MINUS:
+                return_char(c);
                 add_char(token, '-'); 
                 token->type = T_MINUS;    
                 return 0; 
                 break;
 
             case STATE_MULTIPLY:
+                return_char(c);
                 add_char(token, '*'); 
                 token->type = T_MULTIPLY; 
                 return 0; 
                 break;
                 
             case STATE_LEFT_PAREN:
+                return_char(c);
                 add_char(token, '('); 
                 token->type = T_LEFT_PAREN;  
                 return 0;
                 break;
 
             case STATE_RIGHT_PAREN:
+                return_char(c);
                 add_char(token, ')'); 
                 token->type = T_RIGHT_PAREN; 
                 return 0;
                 break; 
 
             case STATE_COMMA:
+                return_char(c);
                 add_char(token, ','); 
                 token->type = T_COMMA;     
                 return 0;
                 break;
 
             case STATE_SEMICOLON:
+                return_char(c);
                 add_char(token, ';'); 
                 token->type = T_SEMICOLON; 
                 return 0;
                 break;
 
             case STATE_COLON:
+                return_char(c);
                 add_char(token, ':'); 
                 token->type = T_COLON;     
                 return 0; 
                 break;
 
             case STATE_AT:
+                return_char(c);
                 add_char(token, '@'); 
                 token->type = T_AT;        
                 return 0;
                 break;
                 
             case STATE_LESS_EQUAL:
+                return_char(c);
                 add_char(token, '='); 
                 token->type = T_LESS_EQUAL; 
                 return 0; 
                 break;
                 
             case STATE_GREATER_EQUAL:
+                return_char(c);
                 add_char(token, '='); 
                 token->type = T_GREATER_EQUAL; 
                 return 0;
                 break;
                 
             case STATE_IS_EQUAL:
+                return_char(c);
                 add_char(token, '='); 
                 token->type = T_IS_EQUAL; 
                 return 0;
             
             case STATE_IS_NOT_EQUAL:
+                return_char(c);
                 add_char(token, '='); 
                 token->type = T_IS_NOT_EQUAL; 
                 return 0; 
@@ -777,6 +814,7 @@ static int first_next_token(Token *token){
                 break;
             
             case STATE_AND:
+                return_char(c);
                 add_char(token, '&');
                 token->type = T_AND;
                 return 0;
@@ -793,6 +831,7 @@ static int first_next_token(Token *token){
                 break;
             
             case STATE_OR:
+                return_char(c);
                 add_char(token, '|');
                 token->type = T_OR;
                 return 0;
