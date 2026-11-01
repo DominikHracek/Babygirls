@@ -75,7 +75,7 @@ void test_statement(void) {
 
         CU_ASSERT_EQUAL(verdict, 0);
         CU_ASSERT_EQUAL(t.keyword, expected_keywords[i]);
-        printf("%d - %d\n", t.type, types[i]);
+        printf("%d %d\n", t.type, types[i]);
         CU_ASSERT_EQUAL(t.type, types[i]);
     }
 }
@@ -118,7 +118,7 @@ void test_error_malformed_number(void) {
 
 void test_error_unclosed_block_comment(void) {
     // simuluje lexikalni chybu: neukonceny viceradkovy komentar
-    set_input_string("/* tento komentar nema konec \n var x = 5; \n");
+    set_input_string("/* this com. has no end \n var x = 5; \n");
     Token t;
     init_token(&t);
     int verdict = get_next_token(&t);
@@ -128,6 +128,42 @@ void test_error_unclosed_block_comment(void) {
 void test_error_missing_fraction(void) {
     // simuluje lexikalni chybu: desetinne cislo konci teckou, chybi cislice
     set_input_string("15. \n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
+void test_error_tab_indentation(void) {
+    // simuluje lexikalni chybu: pouziti tabulatoru na zacatku radku misto mezer
+    set_input_string("\tvar x = 5\n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
+void test_error_leading_zero(void) {
+    // simuluje lexikalni chybu: nenulovy literal nesmi zacinat nulou
+    set_input_string("0123 \n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
+void test_error_unclosed_nested_comment(void) {
+    // simuluje lexikalni chybu: vnoreny komentar je zavreny, ale vnejsi nikoliv
+    set_input_string("/* aa /* bb */ missing end of com. \n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
+void test_error_forbidden_float_suffix(void) {
+    // simuluje lexikalni chybu: pouziti sufixu 'f' u deset. cisla
+    set_input_string("15.5f \n");
     Token t;
     init_token(&t);
     int verdict = get_next_token(&t);
@@ -155,7 +191,11 @@ int main(void) {
         (NULL == CU_add_test(pSuite, "test_error_invalid_escape_sequence", test_error_invalid_escape_sequence)) ||
         (NULL == CU_add_test(pSuite, "test_error_malformed_number", test_error_malformed_number)) ||
         (NULL == CU_add_test(pSuite, "test_error_unclosed_block_comment", test_error_unclosed_block_comment)) ||
-        (NULL == CU_add_test(pSuite, "test_error_missing_fraction", test_error_missing_fraction))){
+        (NULL == CU_add_test(pSuite, "test_error_missing_fraction", test_error_missing_fraction))||
+        (NULL == CU_add_test(pSuite, "test_error_tab_indentation", test_error_tab_indentation)) ||
+        (NULL == CU_add_test(pSuite, "test_error_leading_zero", test_error_leading_zero))||
+        (NULL == CU_add_test(pSuite, "test_error_unclosed_nested_comment", test_error_unclosed_nested_comment))||
+        (NULL == CU_add_test(pSuite, "test_error_forbidden_float_suffix", test_error_forbidden_float_suffix))){
         CU_cleanup_registry();
         return CU_get_error();
     }
