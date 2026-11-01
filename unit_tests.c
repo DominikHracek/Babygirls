@@ -98,6 +98,42 @@ void test_error_invalid_char(void) {
     CU_ASSERT_NOT_EQUAL(verdict, 0);
 }
 
+void test_error_invalid_escape_sequence(void) {
+    // simuluje lexikalni chybu: neplatna escape sekvence \x v retezci
+    set_input_string("\"string: \\x \"\n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
+void test_error_malformed_number(void) {
+    // simuluje lexikalni chybu: nedokoncene desetinne cislo (chybi cislice za 'e')
+    set_input_string("15.5e\n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
+void test_error_unclosed_block_comment(void) {
+    // simuluje lexikalni chybu: neukonceny viceradkovy komentar
+    set_input_string("/* tento komentar nema konec \n var x = 5; \n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
+void test_error_missing_fraction(void) {
+    // simuluje lexikalni chybu: desetinne cislo konci teckou, chybi cislice
+    set_input_string("15. \n");
+    Token t;
+    init_token(&t);
+    int verdict = get_next_token(&t);
+    CU_ASSERT_NOT_EQUAL(verdict, 0);
+}
+
 int main(void) {
     // 1. Inicializácia registra testov
     if (CUE_SUCCESS != CU_initialize_registry())
@@ -115,7 +151,11 @@ int main(void) {
         (NULL == CU_add_test(pSuite, "test_statement", test_statement)) ||
         (NULL == CU_add_test(pSuite, "token_kew_word", token_kew_word)) ||
         (NULL == CU_add_test(pSuite, "test_error_unclosed_string", test_error_unclosed_string))||
-        (NULL == CU_add_test(pSuite, "test_error_invalid_char", test_error_invalid_char))){
+        (NULL == CU_add_test(pSuite, "test_error_invalid_char", test_error_invalid_char)) ||
+        (NULL == CU_add_test(pSuite, "test_error_invalid_escape_sequence", test_error_invalid_escape_sequence)) ||
+        (NULL == CU_add_test(pSuite, "test_error_malformed_number", test_error_malformed_number)) ||
+        (NULL == CU_add_test(pSuite, "test_error_unclosed_block_comment", test_error_unclosed_block_comment)) ||
+        (NULL == CU_add_test(pSuite, "test_error_missing_fraction", test_error_missing_fraction))){
         CU_cleanup_registry();
         return CU_get_error();
     }
