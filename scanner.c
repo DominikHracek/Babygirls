@@ -165,7 +165,6 @@ void lex_error(Token *token, int line){
     if(token){
         free_token(token);
     }
-    exit(LEXICAL_ANALYSIS_ERROR);
 }
 
 /**
@@ -210,7 +209,8 @@ tKeyword match_kw(const char *str){
 static void underscore_digit(Token *t){
     int n = next_char();
     if(!isdigit(n)) {
-        lex_error(t, line_cnt); 
+        lex_error(t, line_cnt);
+        return 1; 
     }
     add_char(t, (char)n);
 }
@@ -231,11 +231,13 @@ static void check_rest_of_line(Token *t){
             return_char(c); return; 
         }
         lex_error(t, line_cnt);
+        return 1;
     }
     if(c == '\n' || c == EOF){ 
-        return_char(c); return; 
+        return_char(c); return 1; 
     }
     lex_error(t, line_cnt);
+    return 1;
 }
 
 //STAVOVY AUTOMAT////////////////////////////////////////////////////////////////////
@@ -297,7 +299,7 @@ static int first_next_token(Token *token){
                 int n = next_char();
                 if(n != '"'){
                     return_char(n);
-                    current_state = STATE_STRING;
+                    current_state = STATE_STRING_START;
                 } else {
                     int m = next_char();
                     if(m == '"'){
@@ -367,7 +369,9 @@ static int first_next_token(Token *token){
             }
             else{
                 lex_error(token, line_cnt);             // neznamy znak
+                return 1;
             }
+            
             break;
 
 //IDENTIFIKATOR///////////////////////////////////////////////////
@@ -399,6 +403,7 @@ static int first_next_token(Token *token){
                 int n = next_char();
                 if(!isdigit(n)){
                     lex_error(token, line_cnt); // po tecce musi byt cislo, nic jineho
+                    return 1;
                 } 
                 add_char(token, '.');
                 add_char(token, (char)n);
@@ -410,9 +415,11 @@ static int first_next_token(Token *token){
             }
             else{
                 return_char(c);
-                if(token->length > 1 && token->value[0] == '0')
+                if(token->length > 1 && token->value[0] == '0'){
                     lex_error(token, line_cnt);                // vedouci nula
-                token->type = T_INTEGER;
+                    return 1;
+                }
+                    token->type = T_INTEGER;
                 return 0;
             }
             break;
@@ -450,7 +457,10 @@ static int first_next_token(Token *token){
                 add_char(token, (char)c);
                 current_state = STATE_EXP_DIGITS;
             }
-            else lex_error(token, line_cnt);
+            else{
+                lex_error(token, line_cnt);
+                return 1;
+            }
             break;
 
         case STATE_EXP_SIGN:
@@ -458,7 +468,10 @@ static int first_next_token(Token *token){
                 add_char(token, (char)c);
                 current_state = STATE_EXP_DIGITS;
             }
-            else lex_error(token, line_cnt);
+            else {
+                lex_error(token, line_cnt);
+                return 1;
+            }
             break;
 
         case STATE_EXP_DIGITS:
@@ -492,6 +505,7 @@ static int first_next_token(Token *token){
             }
             else if(c == '\n' || c == EOF){
                 lex_error(token, line_cnt);
+                return 1;
             }
             else{
                 add_char(token, (char)c);
@@ -521,13 +535,15 @@ static int first_next_token(Token *token){
             }
             else{
                 lex_error(token, line_cnt);
+                return 1;
             }
-            current_state = STATE_STRING;
+            current_state = STATE_STRING_START;
             break;
 
         case STATE_BLOCK_STRING: //Víceřádkový řetězcový literál
             if(c == EOF){
                 lex_error(token, line_cnt);
+                return 1;
             }
             else if(c == '"'){
                 int count = 1;
@@ -608,6 +624,7 @@ static int first_next_token(Token *token){
             //token->type = T_BANG;
             //return 0;
             lex_error(token, line_cnt);   // !!!! ROZSIRENI BOOLTHEN
+            return 1;
             break;
         
 
@@ -629,6 +646,7 @@ static int first_next_token(Token *token){
         case STATE_BLOCK_COM:
             if(c == EOF){
                 lex_error(token, line_cnt);     // neukonceny komentar
+                return 1;
             }
             else if(c == '\n'){
                 comment_lf = 1;
@@ -754,6 +772,7 @@ static int first_next_token(Token *token){
                 }
                 else{
                     lex_error(token, line_cnt);
+                    return 1;
                 }
                 break;
             
@@ -769,11 +788,12 @@ static int first_next_token(Token *token){
                 }
                 else{
                     lex_error(token, line_cnt);
+                    return 1;
                 }
                 break;
             
             case STATE_OR:
-                add_char(token, '|')
+                add_char(token, '|');
                 token->type = T_OR;
                 return 0;
                 break;
@@ -818,6 +838,7 @@ static int read_indent(void){
         }
         else if(c == '\t'){
             lex_error(NULL, line_cnt);        // tabulator v odsazeni
+            return -3;
         }
     }      
 
@@ -887,6 +908,9 @@ int get_next_token(Token *token){
     while(1){
         if(at_line_start && paren_depth == 0){
             int indent = read_indent();
+            if(indent == -3){
+                return 1;
+                }
             if(indent == -1) { //prazdny radek nebo jen s kom
                 continue;
             }
@@ -899,6 +923,7 @@ int get_next_token(Token *token){
                 if(sp + 1 >= MAX_INDENT) 
                 {
                     lex_error(NULL, line_cnt);
+                    return 1;
                 }
                 indent_stack[++sp] = indent;//nva uroven zas.
                 make(token, T_INDENT);
@@ -911,14 +936,16 @@ int get_next_token(Token *token){
                 }
                 if(indent_stack[sp] != indent){ //musi sedet PRESNE
                     lex_error(NULL, line_cnt);
+                    return 1;
                 }
                 pending_dedent--;
                 make(token, T_DEDENT);
                 return 0;
             }
         }
-        first_next_token(token); //nactu raw token
-
+        if(first_next_token(token) ==1){ //nactu raw token
+            return 1;
+        }
         switch(token->type){
             case T_EOF:
                 free_token(token);
