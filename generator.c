@@ -1,8 +1,22 @@
 #include "generator.h"
 #include <stdio.h>
 
+//pomocna funkce pro vypis retezce
+void print_string_escape(const char *str) {
+    if (str == NULL) return;
+    
+    for (int i = 0; str[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)str[i];
+        if (c <= 32 || c == 35 || c == 92) { //0 az 32 (bile znaky vct. mezery), 35 (mrizka) a 92 (zpetne lomitko)
+            printf("\\%03d", c);
+        }
+        else 
+            putchar(c);
+    }
+}
+
 int generate_code(Ast *ast) {
-    printf(".IFJcode26\n"); //povinna hlavicka cileho jazyka IFJcode26
+    printf(".IFJcode26\n"); //povinna hlavicka
     for (int i = 0; i < ast->length; i++) {
         AstPart part = ast->parts[i];
         switch(part.tag){
@@ -23,7 +37,9 @@ int generate_code(Ast *ast) {
                             break;
                             
                         case DataTypeWithValue_String:
-                            printf("MOVE GF@%s string@%s\n", part.Variable.name, part.Variable.data_type->Known.String.value);
+                            printf("MOVE GF@%s string@", part.Variable.name);
+                            print_string_escape(part.Variable.data_type->Known.String.value);
+                            printf("\n");
                             break;
                             
                         case DataTypeWithValue_Unit:
