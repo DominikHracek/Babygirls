@@ -1,5 +1,6 @@
 #include "generator.h"
 #include <stdio.h>
+#include "hashtable.h"
 
 //pomocna funkce pro vypis retezce
 void print_string_escape(const char *str) {
@@ -12,6 +13,21 @@ void print_string_escape(const char *str) {
         }
         else 
             putchar(c);
+    }
+}
+
+// Pomocna funkce pro zpracovani prave strany (vyrazu) a jeji ulozeni do cile
+void generate_arithmetic(ArithmeticPart expr, const char *target_var) {
+    switch(expr.tag){
+        case ArithmeticPart_Int:
+            printf("MOVE GF@%s int@%d\n", target_var, expr.Int.value);
+            break;
+        case ArithmeticPart_Double:
+            printf("MOVE GF@%s float@%a\n", target_var, expr.Double.value);
+            break;
+        case ArithmeticPart_Identifier: //kdyz do promemnne priradime jinou promennou
+        printf("MOVE GF@%s GF@%s\n", target_var, expr.Identifier.name);            
+            break;
     }
 }
 
@@ -50,6 +66,7 @@ int generate_code(Ast *ast) {
                 }
                 break;
             case Statement:
+                generate_arithmetic(part.Statement.right_side, part.Statement.left_side->name);
                 break;
             case While:
                 break;
