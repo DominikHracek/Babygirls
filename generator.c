@@ -16,19 +16,53 @@ void print_string_escape(const char *str) {
     }
 }
 
-// Pomocna funkce pro zpracovani prave strany (vyrazu) a jeji ulozeni do cile
-void generate_arithmetic(ArithmeticPart expr, const char *target_var) {
-    switch(expr.tag){
+//rekurzivni funkce pro zpracovani vyrazu pres zasobnik
+void generate_expression_stack(ArithmeticPart *part) {
+    if (part == NULL) return;
+    switch (part->tag) {
         case ArithmeticPart_Int:
-            printf("MOVE GF@%s int@%d\n", target_var, expr.Int.value);
+            printf("PUSHS int@%d\n", part->Int.value);
             break;
         case ArithmeticPart_Double:
-            printf("MOVE GF@%s float@%a\n", target_var, expr.Double.value);
+            printf("PUSHS float@%a\n", part->Double.value);
             break;
-        case ArithmeticPart_Identifier: //kdyz do promemnne priradime jinou promennou
-        printf("MOVE GF@%s GF@%s\n", target_var, expr.Identifier.name);            
+        case ArithmeticPart_Identifier:
+            printf("PUSHS GF@%s\n", part->Identifier.name);
             break;
+        case ArithmeticPart_Operation:
+            generate_expression_stack(part->Operation.left_side);
+            generate_expression_stack(part->Operation.right_side);
+            switch (part->Operation.operation) {
+                case Operation_Addition:     
+                    printf("ADDS\n");
+                    break;
+                case Operation_Subtraction:     
+                    printf("SUBS\n");
+                    break;
+                case Operation_Multiplication:     
+                    printf("MULS\n");
+                    break;
+                case Operation_Division:     
+                    printf("DIVS\n");
+                    break;
+                case Operation_Greater: 
+                    printf("GTS\n");
+                    break;
+                case Operation_Less:    
+                    printf("LTS\n");
+                    break;
+                // case Operation_Equal:       printf("EQS\n");  break; az se dodela parser
+                default:
+                    break;
     }
+    break;
+}
+}
+
+//pomocna funkce pro zpracovani prave strany (vyrazu) a jeji ulozeni do cile
+void generate_arithmetic(ArithmeticPart expr, const char *target_var) {
+    generate_expression_stack(&expr);
+    printf("POPS GF@%s\n", target_var);
 }
 
 int generate_code(Ast *ast) {
