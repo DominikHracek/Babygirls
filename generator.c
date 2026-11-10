@@ -102,7 +102,12 @@ int generate_ast_nodes(Ast *ast) {
             case Statement:
                 generate_arithmetic(part.Statement.right_side, part.Statement.left_side->name);
                 break;
-            case While:
+            case While: {
+                static int while_counter = 0;
+                int current_while = while_counter++;
+                printf("DEFVAR GF@%%while_cond_%d\n", current_while); //zalozeni docasne var pro vysledek podminky tohohle konkretniho cyklu
+                printf("LABEL while_start_%d\n", current_while);
+            }
                 break;
             default:
                 break;
