@@ -65,8 +65,8 @@ void generate_arithmetic(ArithmeticPart expr, const char *target_var) {
     printf("POPS GF@%s\n", target_var);
 }
 
-int generate_code(Ast *ast) {
-    printf(".IFJcode26\n"); //povinna hlavicka
+//funkce k prochazeni uzlu stromu
+int generate_ast_nodes(Ast *ast) {
     for (int i = 0; i < ast->length; i++) {
         AstPart part = ast->parts[i];
         switch(part.tag){
@@ -109,4 +109,9 @@ int generate_code(Ast *ast) {
     }
     }
     return 0;
+}
+
+int generate_code(Ast *ast) {
+    printf(".IFJcode26\n");     //povinna hlavicka
+    return generate_ast_nodes(ast);
 }
