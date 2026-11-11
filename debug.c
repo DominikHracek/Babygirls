@@ -122,6 +122,9 @@ static void debug_option_data_type(FILE *out, const DataType *value,
 void debug_data_type(FILE *out, const DataType *value, int indent) {
     (void)indent;
     switch (*value) {
+    case DataType_Any:
+        fputs("Any", out);
+        break;
     case DataType_Int:
         fputs("Int", out);
         break;
@@ -173,6 +176,10 @@ void debug_variable_value(FILE *out, const VariableValue *value, int indent) {
 }
 
 void debug_token(FILE *out, const Token *value, int indent) {
+    if (value == NULL) {
+        fputs("None", out);
+        return;
+    }
     switch (value->type) {
     case T_KEY_WORD:
         switch (value->keyword) {
@@ -277,6 +284,9 @@ void debug_token(FILE *out, const Token *value, int indent) {
         fputs("Plus", out);
         break;
     case T_EQUALS:
+        fputs("Assignment", out);
+        break;
+    case T_IS_EQUAL:
         fputs("Equal", out);
         break;
     case T_GREATER:
@@ -311,33 +321,37 @@ void debug_token(FILE *out, const Token *value, int indent) {
     }
 }
 
+static void inner_variable_value(FILE *out, const void *value, int indent) {
+    debug_variable_value(out, (const VariableValue *)value, indent);
+}
+
+static void debug_option_variable_value(FILE *out, const VariableValue *value,
+                                        int indent) {
+    if (value == NULL) {
+        fputs("None", out);
+        return;
+    }
+    debug_single(out, "Some", indent, inner_variable_value, value);
+}
+
+static void debug_option_string(FILE *out, const char *value, int indent) {
+    if (value == NULL) {
+        fputs("None", out);
+        return;
+    }
+    debug_single(out, "Some", indent, inner_str, value);
+}
+
 void debug_function_argument(FILE *out, const FunctionArgument *value,
                              int indent) {
-    switch (value->type) {
-    case T_STRING:
-        debug_single(out, "String", indent, inner_str, value->name);
-        return;
-    case T_INTEGER: {
-        int number = (int)strtol(value->name, NULL, 10);
-        debug_single(out, "Int", indent, inner_int, &number);
-        return;
-    }
-    case T_DOUBLE: {
-        float number = strtof(value->name, NULL);
-        debug_single(out, "Double", indent, inner_f32, &number);
-        return;
-    }
-    default:
-        break;
-    }
     fputs("FunctionArgument {\n", out);
     pad(out, indent + 1);
     fputs("name: ", out);
-    debug_str(out, value->name, indent + 1);
+    debug_option_string(out, value->name, indent + 1);
     fputs(",\n", out);
     pad(out, indent + 1);
     fputs("data_type: ", out);
-    debug_option_data_type(out, value->data_type, indent + 1);
+    debug_option_variable_value(out, value->data_type, indent + 1);
     fputs(",\n", out);
     pad(out, indent);
     fputc('}', out);
@@ -359,10 +373,6 @@ static void debug_function_arguments(FILE *out, const FunctionArguments *value,
     fputc(']', out);
 }
 
-static void inner_function_arguments(FILE *out, const void *value, int indent) {
-    debug_function_arguments(out, (const FunctionArguments *)value, indent);
-}
-
 void debug_function_signature(FILE *out, const FunctionSignature *value,
                               int indent) {
     fputs("FunctionSignature {\n", out);
@@ -376,16 +386,11 @@ void debug_function_signature(FILE *out, const FunctionSignature *value,
     fputs(",\n", out);
     pad(out, indent + 1);
     fputs("args: ", out);
-    if (value->args == NULL) {
-        fputs("None", out);
-    } else {
-        debug_single(out, "Some", indent + 1, inner_function_arguments,
-                     value->args);
-    }
+    debug_function_arguments(out, &value->args, indent + 1);
     fputs(",\n", out);
     pad(out, indent + 1);
     fputs("return_type: ", out);
-    debug_option_data_type(out, value->return_type, indent + 1);
+    debug_data_type(out, &value->return_type, indent + 1);
     fputs(",\n", out);
     pad(out, indent);
     fputc('}', out);
@@ -425,34 +430,69 @@ void debug_operation(FILE *out, const Operation *value, int indent) {
     case Operation_Equal:
         fputs("Equal", out);
         break;
+    case Operation_Or:
+        fputs("Or", out);
+        break;
+    case Operation_And:
+        fputs("And", out);
+        break;
     }
 }
 
 void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent) {
-    fputs("HashtableEntry {\n", out);
-    pad(out, indent + 1);
-    fprintf(out, "mut: %s,\n", value->mut ? "true" : "false");
-    pad(out, indent + 1);
-    fputs("name: ", out);
-    debug_str(out, value->name, indent + 1);
-    fputs(",\n", out);
-    pad(out, indent + 1);
-    fputs("data_type: ", out);
-    if (value->data_type == NULL) {
-        fputs("None", out);
-    } else {
-        fputs("Some(\n", out);
-        pad(out, indent + 2);
-        debug_variable_value(out, value->data_type, indent + 2);
+    switch (value->tag) {
+    case HashtableEntry_Variable:
+        fputs("Variable {\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "mut: %s,\n", value->Variable.mut ? "true" : "false");
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->Variable.name, indent + 1);
         fputs(",\n", out);
         pad(out, indent + 1);
-        fputc(')', out);
+        fputs("data_type: ", out);
+        debug_option_variable_value(out, value->Variable.data_type, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "indent: %d,\n", (int)value->Variable.indent);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case HashtableEntry_FunctionSignature:
+        fputs("FunctionSignature {\n", out);
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->FunctionSignature.name, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("arguments: ", out);
+        debug_function_arguments(out, &value->FunctionSignature.arguments,
+                                 indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("return_type: ", out);
+        debug_data_type(out, &value->FunctionSignature.return_type, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "indent: %d,\n", (int)value->FunctionSignature.indent);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case HashtableEntry_FunctionCall:
+        fputs("FunctionCall {\n", out);
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->FunctionCall.name, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("arguments: ", out);
+        debug_function_arguments(out, &value->FunctionCall.arguments,
+                                 indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
     }
-    fputs(",\n", out);
-    pad(out, indent + 1);
-    fprintf(out, "indent: %d,\n", (int)value->indent);
-    pad(out, indent);
-    fputc('}', out);
 }
 
 void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent) {
@@ -497,11 +537,16 @@ void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent) {
         pad(out, indent);
         fputc('}', out);
         break;
-    case ArithmeticPart_Function:
-        fputs("Function {\n", out);
+    case ArithmeticPart_FunctionCall:
+        fputs("FunctionCall {\n", out);
         pad(out, indent + 1);
-        fputs("signature: ", out);
-        debug_function_signature(out, &value->Function.signature, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->FunctionCall.name, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("arguments: ", out);
+        debug_function_arguments(out, &value->FunctionCall.arguments,
+                                 indent + 1);
         fputs(",\n", out);
         pad(out, indent);
         fputc('}', out);
@@ -592,6 +637,19 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
     }
     case String:
         debug_single(out, "String", indent, inner_str, value->String.value);
+        break;
+    case If:
+        fputs("If {\n", out);
+        pad(out, indent + 1);
+        fputs("condition: ", out);
+        debug_ast_part(out, value->If.condition, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("body: ", out);
+        debug_ast_parts(out, &value->If.body, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
         break;
     case While:
         fputs("While {\n", out);

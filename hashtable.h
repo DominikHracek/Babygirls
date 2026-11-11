@@ -6,11 +6,55 @@
 
 typedef struct VariableValue VariableValue;
 
+typedef enum {
+    DataType_Any,
+    DataType_Int,
+    DataType_String,
+    DataType_Double,
+    DataType_Unit,
+} DataType;
+
 typedef struct {
-    int mut;
     char *name;
     VariableValue *data_type;
-    short indent;
+} FunctionArgument;
+
+typedef struct {
+    FunctionArgument *items;
+    int length;
+    int capacity;
+} FunctionArguments;
+
+typedef enum {
+    HashtableEntry_Variable,
+    HashtableEntry_FunctionSignature,
+    HashtableEntry_FunctionCall,
+} HashtableEntryTag;
+
+typedef struct {
+    HashtableEntryTag tag;
+    union {
+        struct {
+            int mut;
+            char *name;
+            VariableValue *data_type;
+            short indent;
+        } Variable;
+
+        struct {
+            char *name;
+            FunctionArguments arguments;
+            DataType return_type;
+            // NOTE: is this needed? can it be a different indentation level
+            // than 0?
+            short indent;
+        } FunctionSignature;
+
+        struct {
+            char *name;
+            FunctionArguments arguments;
+        } FunctionCall;
+    };
 } HashtableEntry;
 
 // TODO: change it to be heap allocated and fix moving elements when stretching
@@ -20,7 +64,7 @@ typedef struct {
     size_t length;
 } HashTable;
 
-HashTable hashtable_new(void);
+int hashtable_new(HashTable *self);
 
 void hashtable_free(HashTable *self);
 

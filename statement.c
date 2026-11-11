@@ -63,19 +63,13 @@ static int handle_operation(Parser *self, ArithmeticPart **temp,
 
 static int handle_arithmetic_parentheses(Parser *self, ArithmeticPart **temp) {
     // TODO: add parentheses support for (x + y) * z
-    fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
-    abort();
+    fprintf(stderr, "TODO: parentheses in arithmetic\n");
+    return 1;
 }
 
 static int handle_function_call(Parser *self, char *name,
                                 ArithmeticPart *arithmetic_part) {
-    FunctionArguments *args = malloc(sizeof(FunctionArguments));
-    if (args == NULL) {
-        return 1;
-    }
-    args->items = NULL;
-    args->length = 0;
-    args->capacity = 0;
+    FunctionArguments args = {.items = NULL, .length = 0, .capacity = 0};
     while (1) {
         Token arg;
         if (next_token(self, &arg) != 0) {
@@ -86,37 +80,66 @@ static int handle_function_call(Parser *self, char *name,
             break;
         }
 
-        if (arg.type != T_IDENTIFIER && arg.type != T_STRING &&
-            arg.type != T_INTEGER && arg.type != T_DOUBLE) {
-            free_token(&arg);
-            free_function_arguments(args);
-            free(args);
-            return 1;
-        }
         FunctionArgument argument;
-        argument.type = arg.type;
-        argument.name = strdup(arg.value);
-        argument.data_type = NULL;
-        free_token(&arg);
-        if (argument.name == NULL) {
-            free_function_arguments(args);
-            free(args);
-            return 1;
+        DataTypeWithValue known_data_type;
+        if (data_type_with_value_from_token(self, &arg, &known_data_type) ==
+            0) {
+            argument.name = NULL;
+            if (create_known_variable_value(known_data_type,
+                                            &argument.data_type) != 0) {
+                free_data_type_with_value(&known_data_type);
+                free_token(&arg);
+                free_function_arguments(&args);
+                return 1;
+            }
+        } else {
+            if (arg.type != T_IDENTIFIER) {
+                free_token(&arg);
+                free_function_arguments(&args);
+                return 1;
+            }
+            DataType *identifier_data_type;
+            if (read_data_type(self, &identifier_data_type) != 0) {
+                free_token(&arg);
+                free_function_arguments(&args);
+                return 1;
+            }
+            argument.name = strdup(arg.value);
+            argument.data_type = NULL;
+            if (argument.name == NULL) {
+                free(identifier_data_type);
+                free_token(&arg);
+                free_function_arguments(&args);
+                return 1;
+            }
+            if (identifier_data_type != NULL) {
+                int unknown_status = create_unknown_variable_value(
+                    identifier_data_type, &argument.data_type);
+                free(identifier_data_type);
+                if (unknown_status != 0) {
+                    free(argument.name);
+                    free_token(&arg);
+                    free_function_arguments(&args);
+                    return 1;
+                }
+            }
         }
-        if (function_arguments_push(args, argument) != 0) {
+        free_token(&arg);
+
+        if (function_arguments_push(&args, argument) != 0) {
             free(argument.name);
-            free(argument.data_type);
-            free_function_arguments(args);
-            free(args);
+            if (argument.data_type != NULL) {
+                free_variable_value(argument.data_type);
+            }
+            free_function_arguments(&args);
             return 1;
         }
         Token next;
         if (next_token(self, &next) != 0) {
-            free_function_arguments(args);
-            free(args);
+            free_function_arguments(&args);
             return 1;
         }
-        if (next.type == T_COLON) {
+        if (next.type == T_COMMA) {
             free_token(&next);
             continue;
         }
@@ -125,51 +148,18 @@ static int handle_function_call(Parser *self, char *name,
             break;
         }
         free_token(&next);
-        free_function_arguments(args);
-        free(args);
+        free_function_arguments(&args);
         return 1;
     }
 
-    long hashed_index;
-    HashtableEntry *entry =
-        hashtable_get(&self->hash_table, name, &hashed_index);
-    if (entry == NULL) {
-        free_function_arguments(args);
-        free(args);
+    char *function_name = strdup(name);
+    if (function_name == NULL) {
+        free_function_arguments(&args);
         return 1;
     }
-
-    DBG(name);
-    DBG(entry->data_type);
-    if (entry->data_type == NULL || entry->data_type->tag != Unknown) {
-        // TODO: check if this is true
-        fprintf(stderr, "internal error: entered unreachable code: %s:%d\n",
-                __FILE__, __LINE__);
-        abort();
-    }
-
-    FunctionSignature signature;
-    // This can be false as no function can call main.
-    // Main would have to be recursive for this to be a problem
-    signature.is_main = 0;
-    signature.indent = entry->indent;
-    signature.name = strdup(name);
-    if (signature.name == NULL) {
-        free_function_arguments(args);
-        free(args);
-        return 1;
-    }
-    signature.args = args;
-    if (copy_data_type(&entry->data_type->Unknown, &signature.return_type) !=
-        0) {
-        free(signature.name);
-        free_function_arguments(args);
-        free(args);
-        return 1;
-    }
-
-    arithmetic_part->tag = ArithmeticPart_Function;
-    arithmetic_part->Function.signature = signature;
+    arithmetic_part->tag = ArithmeticPart_FunctionCall;
+    arithmetic_part->FunctionCall.name = function_name;
+    arithmetic_part->FunctionCall.arguments = args;
     return 0;
 }
 
@@ -192,20 +182,22 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
         free(data_type);
         return 1;
     }
-    entry->mut = mutability;
-    entry->name = strdup(name);
-    if (entry->name == NULL) {
+    entry->tag = HashtableEntry_Variable;
+    entry->Variable.mut = mutability;
+    entry->Variable.name = strdup(name);
+    if (entry->Variable.name == NULL) {
         free(entry);
         free(data_type);
         return 1;
     }
-    if (create_unknown_variable_value(data_type, &entry->data_type) != 0) {
-        free(entry->name);
+    if (create_unknown_variable_value(data_type, &entry->Variable.data_type) !=
+        0) {
+        free(entry->Variable.name);
         free(entry);
         free(data_type);
         return 1;
     }
-    entry->indent = self->indent;
+    entry->Variable.indent = self->indent;
     hashtable_insert(&self->hash_table, entry);
 
     arithmetic_part->tag = ArithmeticPart_Identifier;
@@ -261,9 +253,7 @@ static int parse_right_side_statement(Parser *self,
         }
         case T_KEY_WORD:
             if (next.keyword == KW_return) {
-                fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__,
-                        __LINE__);
-                abort();
+                fprintf(stderr, "TODO: return\n");
             }
             free_token(&next);
             if (temp != NULL) {
@@ -284,7 +274,13 @@ static int parse_right_side_statement(Parser *self,
                 free_arithmetic_part(temp);
                 *temp = function_call;
             } else {
-                handle_arithmetic_parentheses(self, &temp);
+                if (handle_arithmetic_parentheses(self, &temp) != 0) {
+                    if (temp != NULL) {
+                        free_arithmetic_part(temp);
+                        free(temp);
+                    }
+                    return 1;
+                }
             }
             break;
         case T_EQUALS:
@@ -292,8 +288,13 @@ static int parse_right_side_statement(Parser *self,
         case T_GREATER_EQUAL:
         case T_LESS:
         case T_LESS_EQUAL:
-            fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
-            abort();
+            fprintf(stderr, "TODO: comparisons\n");
+            free_token(&next);
+            if (temp != NULL) {
+                free_arithmetic_part(temp);
+                free(temp);
+            }
+            return 1;
         case T_MULTIPLY:
             free_token(&next);
             if (handle_operation(self, &temp, Operation_Multiplication) != 0) {
@@ -384,8 +385,9 @@ int parse_statement(Parser *self, char *name, int *variable_mutability,
             return 0;
         }
         case T_EOF:
-            fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
-            abort();
+            fprintf(stderr, "TODO: EOF after an identifier\n");
+            free_token(&token);
+            return 1;
         default:
             free_token(&token);
             return 1;
@@ -399,32 +401,35 @@ int parse_statement(Parser *self, char *name, int *variable_mutability,
         free(data_type);
         return 1;
     }
-    int mutable_entry = found->mut;
+    if (found->tag != HashtableEntry_Variable) {
+        fprintf(stderr, "expected a variable\n");
+        free(data_type);
+        return 1;
+    }
+    int mutable_entry = found->Variable.mut;
 
-    // NOTE: this looks really unidiomatic
-    // unreachable should be used sparingly, yet I'm already using it twice in a
-    // sub-1000 line code
     HashtableEntry *left_side = malloc(sizeof(HashtableEntry));
     if (left_side == NULL) {
         free(data_type);
         return 1;
     }
-    left_side->mut = mutable_entry;
-    left_side->name = strdup(name);
-    if (left_side->name == NULL) {
+    left_side->tag = HashtableEntry_Variable;
+    left_side->Variable.mut = mutable_entry;
+    left_side->Variable.name = strdup(name);
+    if (left_side->Variable.name == NULL) {
         free(left_side);
         free(data_type);
         return 1;
     }
-    int unknown_status =
-        create_unknown_variable_value(data_type, &left_side->data_type);
+    int unknown_status = create_unknown_variable_value(
+        data_type, &left_side->Variable.data_type);
     free(data_type);
     if (unknown_status != 0) {
-        free(left_side->name);
+        free(left_side->Variable.name);
         free(left_side);
         return 1;
     }
-    left_side->indent = self->indent;
+    left_side->Variable.indent = self->indent;
     ArithmeticPart right_side;
     if (parse_right_side_statement(self, &right_side) != 0) {
         free_hashtable_entry(left_side);

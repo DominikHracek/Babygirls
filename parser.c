@@ -1,7 +1,6 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
-#include "debug.h"
 #include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
@@ -20,7 +19,10 @@ int init_parser(Parser *self) {
     self->has_peeked = 0;
     self->indent = 0;
     self->main_found = 0;
-    self->hash_table = hashtable_new();
+    if (hashtable_new(&self->hash_table) != 0) {
+        free(ast_part);
+        return 1;
+    }
     return 0;
 }
 
@@ -321,6 +323,11 @@ void free_ast_part(AstPart *ast_part) {
     case String:
         free(ast_part->String.value);
         break;
+    case If:
+        free_ast_part(ast_part->If.condition);
+        free(ast_part->If.condition);
+        free_ast_vec(&ast_part->If.body);
+        break;
     case While:
         free_ast_part(ast_part->While.condition);
         free(ast_part->While.condition);
@@ -354,8 +361,9 @@ void free_arithmetic_part(ArithmeticPart *arithmetic_part) {
         free(arithmetic_part->Identifier.name);
         free(arithmetic_part->Identifier.data_type);
         break;
-    case ArithmeticPart_Function:
-        free_function_signature(&arithmetic_part->Function.signature);
+    case ArithmeticPart_FunctionCall:
+        free(arithmetic_part->FunctionCall.name);
+        free_function_arguments(&arithmetic_part->FunctionCall.arguments);
         break;
     }
 }
@@ -449,18 +457,54 @@ void free_variable_value(VariableValue *variable_value) {
 void free_function_arguments(FunctionArguments *arguments) {
     for (int i = 0; i < arguments->length; i++) {
         free(arguments->items[i].name);
-        free(arguments->items[i].data_type);
+        if (arguments->items[i].data_type != NULL) {
+            free_variable_value(arguments->items[i].data_type);
+        }
     }
     free(arguments->items);
 }
 
+int copy_function_argument(FunctionArgument *argument, FunctionArgument *copy) {
+    copy->name = NULL;
+    if (argument->name != NULL) {
+        copy->name = strdup(argument->name);
+        if (copy->name == NULL) {
+            return 1;
+        }
+    }
+    if (copy_variable_value(argument->data_type, &copy->data_type) != 0) {
+        free(copy->name);
+        return 1;
+    }
+    return 0;
+}
+
+int copy_function_arguments(FunctionArguments *arguments,
+                            FunctionArguments *copy) {
+    copy->items = NULL;
+    copy->length = 0;
+    copy->capacity = 0;
+    for (int i = 0; i < arguments->length; i++) {
+        FunctionArgument argument;
+        if (copy_function_argument(&arguments->items[i], &argument) != 0) {
+            free_function_arguments(copy);
+            return 1;
+        }
+        if (function_arguments_push(copy, argument) != 0) {
+            free(argument.name);
+            if (argument.data_type != NULL) {
+                free_variable_value(argument.data_type);
+            }
+            free_function_arguments(copy);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void free_function_signature(FunctionSignature *signature) {
     free(signature->name);
-    if (signature->args != NULL) {
-        free_function_arguments(signature->args);
-        free(signature->args);
-    }
-    free(signature->return_type);
+    free_function_arguments(&signature->args);
 }
 
 int expect_token(Parser *self, tType type, Token *token) {
@@ -611,13 +655,45 @@ int arithmetic_part_from_token(Parser *self, Token *token,
     }
 }
 
-void ast_part_from_hashtable_entry(HashtableEntry *entry, AstPart *ast_part) {
-    ast_part->tag = Variable;
-    ast_part->Variable.mut = entry->mut;
-    ast_part->Variable.name = entry->name;
-    ast_part->Variable.data_type = entry->data_type;
-    ast_part->Variable.indent = entry->indent;
-    free(entry);
+int ast_part_from_hashtable_entry(HashtableEntry *entry, AstPart *ast_part) {
+    switch (entry->tag) {
+    case HashtableEntry_Variable:
+        ast_part->tag = Variable;
+        ast_part->Variable.mut = entry->Variable.mut;
+        ast_part->Variable.name = entry->Variable.name;
+        ast_part->Variable.data_type = entry->Variable.data_type;
+        ast_part->Variable.indent = entry->Variable.indent;
+        free(entry);
+        return 0;
+    default:
+        free_hashtable_entry(entry);
+        return 1;
+    }
+}
+
+int hashtable_entry_from_function_signature(FunctionSignature *signature,
+                                            HashtableEntry **entry) {
+    *entry = malloc(sizeof(HashtableEntry));
+    if (*entry == NULL) {
+        return 1;
+    }
+    (*entry)->tag = HashtableEntry_FunctionSignature;
+    (*entry)->FunctionSignature.name = strdup(signature->name);
+    if ((*entry)->FunctionSignature.name == NULL) {
+        free(*entry);
+        *entry = NULL;
+        return 1;
+    }
+    if (copy_function_arguments(&signature->args,
+                                &(*entry)->FunctionSignature.arguments) != 0) {
+        free((*entry)->FunctionSignature.name);
+        free(*entry);
+        *entry = NULL;
+        return 1;
+    }
+    (*entry)->FunctionSignature.return_type = signature->return_type;
+    (*entry)->FunctionSignature.indent = signature->indent;
+    return 0;
 }
 
 int parse(Parser *self) {
@@ -638,8 +714,6 @@ int parse(Parser *self) {
             free_token(&next);
             break;
         }
-        DBG(&next);
-
         AstPart ast_part;
         int status = parse_unknown(self, &next, &ast_part);
         free_token(&next);
@@ -714,11 +788,14 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
                 return 1;
             }
             return 0;
-        case KW_Double:
         case KW_if:
+            if (parse_if(self, ast_part) != 0) {
+                return 1;
+            }
+            return 0;
         case KW_return:
-            fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
-            abort();
+            fprintf(stderr, "TODO: return\n");
+            return 1;
         default:
             return 1;
         }
@@ -756,23 +833,25 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             return 1;
         }
         return 0;
-    case T_LEFT_PAREN:
+    case T_LEFT_PAREN: {
+        Token *peeked;
+        if (peek_token(self, &peeked) == 0 && peeked->type == T_RIGHT_PAREN) {
+            Token close_paren;
+            next_token(self, &close_paren);
+            free_token(&close_paren);
+            ast_part->tag = Unit;
+            return 0;
+        }
+        fprintf(stderr, "TODO: parentheses\n");
+        return 1;
+    }
     case T_RIGHT_PAREN:
-    case T_DOT:
-    case T_MULTIPLY:
-    case T_COLON:
-    case T_SEMICOLON:
-    case T_COMMA:
     case T_MINUS:
     case T_PLUS:
-    case T_EQUALS:
-        fprintf(stderr, "not yet implemented: %s:%d\n", __FILE__, __LINE__);
-        abort();
+        fprintf(stderr, "TODO: operators at the start of a statement\n");
+        return 1;
     case T_AT: {
-        if (self->main_found) {
-            return 1;
-        }
-        self->main_found = 1;
+        self->main_found += 1;
 
         Token main_identifier;
         if (expect_token(self, T_IDENTIFIER, &main_identifier) != 0) {
