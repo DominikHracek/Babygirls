@@ -1,7 +1,6 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
-#include "debug.h"
 #include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
@@ -83,18 +82,10 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             free(name);
             return 1;
         }
-        DataType *data_type = malloc(sizeof(DataType));
-        if (data_type == NULL) {
-            free_token(&type_token);
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        int type_status = data_type_from_token(&type_token, data_type);
+        DataType data_type;
+        int type_status = data_type_from_token(&type_token, &data_type);
         free_token(&type_token);
         if (type_status != 0) {
-            free(data_type);
             free(arg_name);
             free_function_arguments(&args);
             free(name);
@@ -106,49 +97,18 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             Token comma;
             next_token(self, &comma);
             free_token(&comma);
-
-            Token skipped;
-            if (next_token(self, &skipped) == 0) {
-                free_token(&skipped);
-            }
         }
-
-        HashtableEntry *entry = malloc(sizeof(HashtableEntry));
-        if (entry == NULL) {
-            free(data_type);
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        entry->mut = 0;
-        entry->name = strdup(arg_name);
-        if (entry->name == NULL) {
-            free(entry);
-            free(data_type);
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        entry->indent = self->indent;
-        if (create_unknown_variable_value(data_type, &entry->data_type) != 0) {
-            free(entry->name);
-            free(entry);
-            free(data_type);
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        hashtable_insert(&self->hash_table, entry);
 
         FunctionArgument arg;
-        arg.type = T_IDENTIFIER;
         arg.name = arg_name;
-        arg.data_type = data_type;
+        if (create_unknown_variable_value(&data_type, &arg.data_type) != 0) {
+            free(arg_name);
+            free_function_arguments(&args);
+            free(name);
+            return 1;
+        }
         if (function_arguments_push(&args, arg) != 0) {
-            free(data_type);
+            free_variable_value(arg.data_type);
             free(arg_name);
             free_function_arguments(&args);
             free(name);
@@ -156,7 +116,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         }
     }
 
-    DataType *return_type = NULL;
+    DataType return_type = DataType_Unit;
     Token next;
     if (next_token(self, &next) != 0) {
         free_function_arguments(&args);
@@ -165,6 +125,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     }
     if (next.type == T_EOF) {
         free_token(&next);
+        return_type = DataType_Unit;
     } else if (next.type == T_COLON) {
         free_token(&next);
 
@@ -190,15 +151,10 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             return 1;
         }
         free_token(&equal);
-        return_type = malloc(sizeof(DataType));
-        if (return_type == NULL) {
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        *return_type = data_type;
+        return_type = data_type;
     } else if (next.type == T_EQUALS) {
         free_token(&next);
+        return_type = DataType_Unit;
     } else {
         free_token(&next);
         free_function_arguments(&args);
@@ -210,41 +166,15 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     signature.is_main = is_main;
     signature.indent = function_indent;
     signature.name = name;
+    signature.args = args;
     signature.return_type = return_type;
-    if (args.length == 0) {
-        free_function_arguments(&args);
-        signature.args = NULL;
-    } else {
-        signature.args = malloc(sizeof(FunctionArguments));
-        if (signature.args == NULL) {
-            free_function_arguments(&args);
-            free(name);
-            free(return_type);
-            return 1;
-        }
-        *signature.args = args;
-    }
 
-    HashtableEntry *function_entry = malloc(sizeof(HashtableEntry));
-    if (function_entry == NULL) {
+    HashtableEntry *function_entry;
+    if (hashtable_entry_from_function_signature(&signature, &function_entry) !=
+        0) {
         free_function_signature(&signature);
         return 1;
     }
-    function_entry->mut = 0;
-    function_entry->name = strdup(name);
-    if (function_entry->name == NULL) {
-        free(function_entry);
-        free_function_signature(&signature);
-        return 1;
-    }
-    if (create_unknown_variable_value(return_type,
-                                      &function_entry->data_type) != 0) {
-        free(function_entry->name);
-        free(function_entry);
-        free_function_signature(&signature);
-        return 1;
-    }
-    function_entry->indent = function_indent;
     hashtable_insert(&self->hash_table, function_entry);
 
     Token end_of_statement;

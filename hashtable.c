@@ -42,79 +42,198 @@ static unsigned long long hash_key(char *key) {
     return token_hasher_finish(&hasher);
 }
 
+static char *get_name(HashtableEntry *self) {
+    switch (self->tag) {
+    case HashtableEntry_Variable:
+        return self->Variable.name;
+    case HashtableEntry_FunctionSignature:
+        return self->FunctionSignature.name;
+    case HashtableEntry_FunctionCall:
+        return self->FunctionCall.name;
+    }
+}
+
 int clone_hashtable_entry(HashtableEntry *entry, HashtableEntry **copy) {
     *copy = malloc(sizeof(HashtableEntry));
     if (*copy == NULL) {
         return 1;
     }
-    (*copy)->mut = entry->mut;
-    (*copy)->name = strdup(entry->name);
-    if ((*copy)->name == NULL) {
-        free(*copy);
-        *copy = NULL;
-        return 1;
+    (*copy)->tag = entry->tag;
+    switch (entry->tag) {
+    case HashtableEntry_Variable:
+        (*copy)->Variable.mut = entry->Variable.mut;
+        (*copy)->Variable.name = strdup(entry->Variable.name);
+        if ((*copy)->Variable.name == NULL) {
+            free(*copy);
+            *copy = NULL;
+            return 1;
+        }
+        if (copy_variable_value(entry->Variable.data_type,
+                                &(*copy)->Variable.data_type) != 0) {
+            free((*copy)->Variable.name);
+            free(*copy);
+            *copy = NULL;
+            return 1;
+        }
+        (*copy)->Variable.indent = entry->Variable.indent;
+        break;
+    case HashtableEntry_FunctionSignature:
+        (*copy)->FunctionSignature.name = strdup(entry->FunctionSignature.name);
+        if ((*copy)->FunctionSignature.name == NULL) {
+            free(*copy);
+            *copy = NULL;
+            return 1;
+        }
+        if (copy_function_arguments(&entry->FunctionSignature.arguments,
+                                    &(*copy)->FunctionSignature.arguments) !=
+            0) {
+            free((*copy)->FunctionSignature.name);
+            free(*copy);
+            *copy = NULL;
+            return 1;
+        }
+        (*copy)->FunctionSignature.return_type =
+            entry->FunctionSignature.return_type;
+        (*copy)->FunctionSignature.indent = entry->FunctionSignature.indent;
+        break;
+    case HashtableEntry_FunctionCall:
+        (*copy)->FunctionCall.name = strdup(entry->FunctionCall.name);
+        if ((*copy)->FunctionCall.name == NULL) {
+            free(*copy);
+            *copy = NULL;
+            return 1;
+        }
+        if (copy_function_arguments(&entry->FunctionCall.arguments,
+                                    &(*copy)->FunctionCall.arguments) != 0) {
+            free((*copy)->FunctionCall.name);
+            free(*copy);
+            *copy = NULL;
+            return 1;
+        }
+        break;
     }
-    if (copy_variable_value(entry->data_type, &(*copy)->data_type) != 0) {
-        free((*copy)->name);
-        free(*copy);
-        *copy = NULL;
-        return 1;
-    }
-    (*copy)->indent = entry->indent;
     return 0;
 }
 
 void free_hashtable_entry(HashtableEntry *entry) {
-    free(entry->name);
-    if (entry->data_type != NULL) {
-        free_variable_value(entry->data_type);
+    switch (entry->tag) {
+    case HashtableEntry_Variable:
+        free(entry->Variable.name);
+        if (entry->Variable.data_type != NULL) {
+            free_variable_value(entry->Variable.data_type);
+        }
+        break;
+    case HashtableEntry_FunctionSignature:
+        free(entry->FunctionSignature.name);
+        free_function_arguments(&entry->FunctionSignature.arguments);
+        break;
+    case HashtableEntry_FunctionCall:
+        free(entry->FunctionCall.name);
+        free_function_arguments(&entry->FunctionCall.arguments);
+        break;
     }
     free(entry);
 }
 
-static void add_builtin_function(HashTable *self, char *name) {
+static int add_builtin_function(HashTable *self, char *name,
+                                DataType *arguments, int arguments_length,
+                                DataType return_type) {
     HashtableEntry *entry = malloc(sizeof(HashtableEntry));
     if (entry == NULL) {
-        fprintf(stderr, "panicked: memory allocation failed: %s:%d\n", __FILE__,
-                __LINE__);
-        abort();
+        fprintf(stderr, "out of memory\n");
+        return 1;
     }
-    entry->mut = 0;
-    entry->name = strdup(name);
-    if (entry->name == NULL) {
-        fprintf(stderr, "panicked: memory allocation failed: %s:%d\n", __FILE__,
-                __LINE__);
-        abort();
+    entry->tag = HashtableEntry_FunctionSignature;
+    entry->FunctionSignature.arguments.items = NULL;
+    entry->FunctionSignature.arguments.length = 0;
+    entry->FunctionSignature.arguments.capacity = 0;
+    entry->FunctionSignature.name = strdup(name);
+    if (entry->FunctionSignature.name == NULL) {
+        fprintf(stderr, "out of memory\n");
+        free_hashtable_entry(entry);
+        return 1;
     }
-    DataType unit = DataType_Unit;
-    if (create_unknown_variable_value(&unit, &entry->data_type) != 0) {
-        fprintf(stderr, "panicked: memory allocation failed: %s:%d\n", __FILE__,
-                __LINE__);
-        abort();
+    for (int i = 0; i < arguments_length; i++) {
+        FunctionArgument argument;
+        argument.name = NULL;
+        if (create_unknown_variable_value(&arguments[i], &argument.data_type) !=
+            0) {
+            fprintf(stderr, "out of memory\n");
+            free_hashtable_entry(entry);
+            return 1;
+        }
+        if (function_arguments_push(&entry->FunctionSignature.arguments,
+                                    argument) != 0) {
+            fprintf(stderr, "out of memory\n");
+            free_variable_value(argument.data_type);
+            free_hashtable_entry(entry);
+            return 1;
+        }
     }
-    entry->indent = 0;
+    entry->FunctionSignature.return_type = return_type;
+    entry->FunctionSignature.indent = 0;
     hashtable_insert(self, entry);
+    return 0;
 }
 
-static void prepopulate_builtin_functions(HashTable *self) {
-    add_builtin_function(self, "print");
-    add_builtin_function(self, "readInt");
-    add_builtin_function(self, "readLine");
-    add_builtin_function(self, "readDouble");
-    add_builtin_function(self, "toStr");
-    add_builtin_function(self, "toInt");
-    add_builtin_function(self, "strLength");
-    add_builtin_function(self, "subStr");
-    add_builtin_function(self, "ord");
-    add_builtin_function(self, "chr");
+static int prepopulate_builtin_functions(HashTable *self) {
+    DataType print_arguments[] = {DataType_Any};
+    if (add_builtin_function(self, "print", print_arguments, 1,
+                             DataType_Unit) != 0) {
+        return 1;
+    }
+    if (add_builtin_function(self, "readInt", NULL, 0, DataType_Int) != 0) {
+        return 1;
+    }
+    if (add_builtin_function(self, "readLine", NULL, 0, DataType_String) != 0) {
+        return 1;
+    }
+    if (add_builtin_function(self, "readDouble", NULL, 0, DataType_Double) !=
+        0) {
+        return 1;
+    }
+    DataType to_str_arguments[] = {DataType_Any};
+    if (add_builtin_function(self, "toStr", to_str_arguments, 1,
+                             DataType_String) != 0) {
+        return 1;
+    }
+    DataType to_int_arguments[] = {DataType_Double};
+    if (add_builtin_function(self, "toInt", to_int_arguments, 1,
+                             DataType_Int) != 0) {
+        return 1;
+    }
+    DataType str_length_arguments[] = {DataType_String};
+    if (add_builtin_function(self, "strLength", str_length_arguments, 1,
+                             DataType_Int) != 0) {
+        return 1;
+    }
+    DataType sub_str_arguments[] = {DataType_String, DataType_Int,
+                                    DataType_Int};
+    if (add_builtin_function(self, "subStr", sub_str_arguments, 3,
+                             DataType_String) != 0) {
+        return 1;
+    }
+    DataType ord_arguments[] = {DataType_String, DataType_Int};
+    if (add_builtin_function(self, "ord", ord_arguments, 2, DataType_Int) !=
+        0) {
+        return 1;
+    }
+    DataType chr_arguments[] = {DataType_Int};
+    if (add_builtin_function(self, "chr", chr_arguments, 1, DataType_String) !=
+        0) {
+        return 1;
+    }
+    return 0;
 }
 
-HashTable hashtable_new(void) {
-    HashTable hashtable;
-    hashtable.items = calloc(HASH_TABLE_SIZE, sizeof(HashtableEntry *));
-    hashtable.length = 0;
-    prepopulate_builtin_functions(&hashtable);
-    return hashtable;
+int hashtable_new(HashTable *self) {
+    self->items = calloc(HASH_TABLE_SIZE, sizeof(HashtableEntry *));
+    self->length = 0;
+    if (prepopulate_builtin_functions(self) != 0) {
+        hashtable_free(self);
+        return 1;
+    }
+    return 0;
 }
 
 void hashtable_free(HashTable *self) {
@@ -136,14 +255,14 @@ static long hashtable_get_index(HashTable *self, char *key, ToFind to_find) {
     long index = (long)(hash % HASH_TABLE_SIZE);
     long last_matching_index = index;
     while (self->items[index] != NULL &&
-           strcmp(self->items[index]->name, key) != 0) {
+           strcmp(get_name(self->items[index]), key) != 0) {
         index = (index + 1) % HASH_TABLE_SIZE;
     }
 
     switch (to_find) {
     case ToFind_LastMatchingElement:
         while (self->items[index] != NULL) {
-            if (strcmp(self->items[index]->name, key) == 0) {
+            if (strcmp(get_name(self->items[index]), key) == 0) {
                 last_matching_index = index;
             }
             index = (index + 1) % HASH_TABLE_SIZE;
@@ -167,14 +286,15 @@ HashtableEntry *hashtable_get(HashTable *self, char *key, long *index) {
 }
 
 void hashtable_insert(HashTable *self, HashtableEntry *key) {
-    char *name = key->name;
+    char *name = get_name(key);
     size_t index =
         (size_t)hashtable_get_index(self, name, ToFind_FirstEmptySpace);
 
     // TODO: finish
     // I'm doing this the expensive way for now instead of in-place
-    // Create a new hash table with a capacity twice as big and re-hash
-    // everything
+    // if self.length == self.items.len() {
+    //     let new_hash_table = Vec::with_capacity(self.length * 2).fill(None);
+    // }
 
     if (self->items[index] != NULL) {
         free_hashtable_entry(self->items[index]);
@@ -209,14 +329,11 @@ int hashtable_delete(HashTable *self, char *key) {
         if (next == NULL) {
             break;
         }
-        unsigned long long hash = hash_key(next->name);
+        unsigned long long hash = hash_key(get_name(next));
         if (hash <= (unsigned long long)target_index) {
             if (target_index >= HASH_TABLE_SIZE) {
-                fprintf(stderr,
-                        "panicked: index out of bounds: the len is %d but the "
-                        "index is %ld: %s:%d\n",
-                        HASH_TABLE_SIZE, target_index, __FILE__, __LINE__);
-                abort();
+                fprintf(stderr, "index out of bounds\n");
+                return 1;
             }
             if (self->items[target_index] != NULL) {
                 free_hashtable_entry(self->items[target_index]);

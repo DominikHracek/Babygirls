@@ -21,27 +21,8 @@ typedef struct {
     int has_peeked;
     short indent;
     HashTable hash_table;
-    int main_found;
+    short main_found;
 } Parser;
-
-typedef enum {
-    DataType_Int,
-    DataType_String,
-    DataType_Double,
-    DataType_Unit,
-} DataType;
-
-typedef struct {
-    tType type;
-    char *name;
-    DataType *data_type;
-} FunctionArgument;
-
-typedef struct {
-    FunctionArgument *items;
-    int length;
-    int capacity;
-} FunctionArguments;
 
 typedef struct {
     int is_main;
@@ -49,8 +30,8 @@ typedef struct {
     // declared anywhere except indent 0
     short indent;
     char *name;
-    FunctionArguments *args;
-    DataType *return_type;
+    FunctionArguments args;
+    DataType return_type;
 } FunctionSignature;
 
 typedef enum {
@@ -100,6 +81,8 @@ typedef enum {
     Operation_Greater,
     Operation_GreaterEqual,
     Operation_Equal,
+    Operation_Or,
+    Operation_And,
 } Operation;
 
 typedef struct ArithmeticPart ArithmeticPart;
@@ -109,7 +92,7 @@ typedef enum {
     ArithmeticPart_Int,
     ArithmeticPart_Double,
     ArithmeticPart_Identifier,
-    ArithmeticPart_Function,
+    ArithmeticPart_FunctionCall,
     // TODO: check if this is possible to happen and is correct - maybe a
     // problem for semantic analysis?
     ArithmeticPart_Unit,
@@ -148,9 +131,9 @@ struct ArithmeticPart {
         // A return type of a function is the same as the `data_type` field of
         // the Identifier enum variant above
         struct {
-            // BUG: same as above, probably to be removed
-            FunctionSignature signature;
-        } Function;
+            char *name;
+            FunctionArguments arguments;
+        } FunctionCall;
     };
 };
 
@@ -162,11 +145,12 @@ typedef enum {
     Int,
     Double,
     String,
+    Unit,
+    If,
     While,
     Less,
     GreaterEqual,
     LessEqual,
-    Unit,
     Statement,
     Arithmetic,
 } AstPartTag;
@@ -201,6 +185,11 @@ struct AstPart {
         struct {
             char *value;
         } String;
+
+        struct {
+            AstPart *condition;
+            Ast body;
+        } If;
 
         struct {
             AstPart *condition;
@@ -249,6 +238,11 @@ void free_arithmetic_part(ArithmeticPart *arithmetic_part);
 
 void free_function_arguments(FunctionArguments *arguments);
 
+int copy_function_argument(FunctionArgument *argument, FunctionArgument *copy);
+
+int copy_function_arguments(FunctionArguments *arguments,
+                            FunctionArguments *copy);
+
 void free_function_signature(FunctionSignature *signature);
 
 int parse_unknown(Parser *self, Token *next, AstPart *ast_part);
@@ -261,6 +255,11 @@ int parse_statement(Parser *self, char *name, int *variable_mutability,
                     AstPart *ast_part);
 
 int parse_while(Parser *self, AstPart *ast_part);
+
+int parse_if(Parser *self, AstPart *ast_part);
+
+int parse_condition(Parser *self, Token *condition_token,
+                    ArithmeticPart *condition);
 
 int expect_token(Parser *self, tType type, Token *token);
 
@@ -295,6 +294,9 @@ void free_variable_value(VariableValue *variable_value);
 int arithmetic_part_from_token(Parser *self, Token *token,
                                ArithmeticPart *arithmetic_part);
 
-void ast_part_from_hashtable_entry(HashtableEntry *entry, AstPart *ast_part);
+int ast_part_from_hashtable_entry(HashtableEntry *entry, AstPart *ast_part);
+
+int hashtable_entry_from_function_signature(FunctionSignature *signature,
+                                            HashtableEntry **entry);
 
 #endif
