@@ -95,12 +95,11 @@ typedef enum {
     Operation_Subtraction,
     Operation_Multiplication,
     Operation_Division,
-    // NOTE: this should probably be Less/LessEqual
     Operation_Less,
-    // NOTE: this should probably be Greater/GreaterEqual
+    Operation_LessEqual,
     Operation_Greater,
-    // TODO: add
-    // Equal // ==
+    Operation_GreaterEqual,
+    Operation_Equal,
 } Operation;
 
 typedef struct ArithmeticPart ArithmeticPart;
@@ -235,6 +234,8 @@ int peek_token(Parser *self, Token **token);
 int token_to_string(const Token *token, char **string);
 
 int token_equals(const Token *left, const Token *right);
+
+int clone_token(const Token *token, Token **clone);
 
 int data_type_from_token(const Token *token, DataType *data_type);
 

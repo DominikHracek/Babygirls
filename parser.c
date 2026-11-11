@@ -233,6 +233,22 @@ int token_equals(const Token *left, const Token *right) {
     }
 }
 
+int clone_token(const Token *token, Token **clone) {
+    *clone = malloc(sizeof(Token));
+    if (*clone == NULL) {
+        return 1;
+    }
+    **clone = *token;
+    (*clone)->value = malloc(token->capacity * sizeof(char));
+    if ((*clone)->value == NULL) {
+        free(*clone);
+        *clone = NULL;
+        return 1;
+    }
+    memcpy((*clone)->value, token->value, token->length + 1);
+    return 0;
+}
+
 int data_type_from_token(const Token *token, DataType *data_type) {
     if (token->type != T_KEY_WORD) {
         return 1;

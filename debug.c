@@ -330,7 +330,7 @@ void debug_function_argument(FILE *out, const FunctionArgument *value,
     default:
         break;
     }
-    fputs("Identifier {\n", out);
+    fputs("FunctionArgument {\n", out);
     pad(out, indent + 1);
     fputs("name: ", out);
     debug_str(out, value->name, indent + 1);
@@ -413,8 +413,17 @@ void debug_operation(FILE *out, const Operation *value, int indent) {
     case Operation_Less:
         fputs("Less", out);
         break;
+    case Operation_LessEqual:
+        fputs("LessEqual", out);
+        break;
     case Operation_Greater:
         fputs("Greater", out);
+        break;
+    case Operation_GreaterEqual:
+        fputs("GreaterEqual", out);
+        break;
+    case Operation_Equal:
+        fputs("Equal", out);
         break;
     }
 }
