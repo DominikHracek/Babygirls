@@ -1,6 +1,7 @@
 #include "generator.h"
 #include <stdio.h>
 #include "hashtable.h"
+#include <string.h>
 
 //pomocna funkce pro vypis retezce
 void print_string_escape(const char *str) {
@@ -61,7 +62,7 @@ void generate_expression_stack(ArithmeticPart *part) {
                         }
                     }
                 }
-                printf("PUSHS nil@nil\n"); //print nevraci nic (Unit), pro rovnovahu na zasobnik nil
+                printf("PUSHS nil@nil\n"); 
             }
 
             else if (strcmp(part->FunctionCall.name, "readInt") == 0) {
@@ -78,6 +79,66 @@ void generate_expression_stack(ArithmeticPart *part) {
             else if (strcmp(part->FunctionCall.name, "readLine") == 0) {
                 printf("READ GF@%%tmp_read string\n");
                 printf("PUSHS GF@%%tmp_read\n");
+            }
+
+            else if (strcmp(part->FunctionCall.name, "strLength") == 0) {
+                FunctionArgument arg = part->FunctionCall.arguments.items[0];
+                if (arg.name != NULL) {
+                    printf("STRLEN GF@%%tmp_result GF@%s\n", arg.name);
+                } else {
+                    printf("STRLEN GF@%%tmp_result string@");
+                    print_string_escape(arg.data_type->Known.String.value);
+                    printf("\n");
+                }
+                printf("PUSHS GF@%%tmp_result\n"); 
+            } 
+
+            else if (strcmp(part->FunctionCall.name, "chr") == 0) {
+                FunctionArgument arg = part->FunctionCall.arguments.items[0];
+                if (arg.name != NULL) {
+                    printf("INT2CHAR GF@%%tmp_result GF@%s\n", arg.name);
+                } else {
+                    printf("INT2CHAR GF@%%tmp_result int@%d\n", arg.data_type->Known.Int.value);
+                }
+                printf("PUSHS GF@%%tmp_result\n");
+            } 
+            else if (strcmp(part->FunctionCall.name, "ord") == 0) { // KOMPLETNE PREPSANY BEZPECNY BLOK
+                static int ord_counter = 0;
+                int current_ord = ord_counter++;
+                
+                FunctionArgument arg1 = part->FunctionCall.arguments.items[0];
+                FunctionArgument arg2 = part->FunctionCall.arguments.items[1];
+                
+                if (arg1.name != NULL) { //nacteni retezce do %tmp_op1
+                    printf("MOVE GF@%%tmp_op1 GF@%s\n", arg1.name);
+                } else {
+                    printf("MOVE GF@%%tmp_op1 string@");
+                    print_string_escape(arg1.data_type->Known.String.value);
+                    printf("\n");
+                }
+                
+                if (arg2.name != NULL) { //nacteni indexu do %tmp_op2
+                    printf("MOVE GF@%%tmp_op2 GF@%s\n", arg2.name);
+                } else {
+                    printf("MOVE GF@%%tmp_op2 int@%d\n", arg2.data_type->Known.Int.value);
+                }
+                
+                printf("STRLEN GF@%%tmp_cmp GF@%%tmp_op1\n"); //zjisteni delky
+                printf("LT GF@%%tmp_result GF@%%tmp_op2 int@0\n"); 
+                printf("JUMPIFEQ ord_out_of_bounds_%d GF@%%tmp_result bool@true\n", current_ord); //kdyz index < 0, skok na chybu
+                
+                printf("LT GF@%%tmp_result GF@%%tmp_op2 GF@%%tmp_cmp\n"); 
+                printf("JUMPIFEQ ord_out_of_bounds_%d GF@%%tmp_result bool@false\n", current_ord); //kdyz index >= delka, skok na chybu
+                
+                //povedeni prevodu (kdyz je bezpecny)
+                printf("STRI2INT GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
+                printf("JUMP ord_end_%d\n", current_ord);
+                
+                printf("LABEL ord_out_of_bounds_%d\n", current_ord);
+                printf("MOVE GF@%%tmp_result int@-1\n"); //navrat -1 kdyz chyba
+                
+                printf("LABEL ord_end_%d\n", current_ord);
+                printf("PUSHS GF@%%tmp_result\n");
             }
             break;
 
@@ -214,5 +275,10 @@ int generate_ast_nodes(Ast *ast) {
 int generate_code(Ast *ast) {
     printf(".IFJcode26\n");     //povinna hlavicka
     printf("DEFVAR GF@%%tmp_read\n"); //zalozeni pomocne promenne pro cteni z klavesnice
+    printf("DEFVAR GF@%%tmp_result\n"); //zalozeni pomoc. prom. pro vysledky text. operaci
+    //pridano pro bezpecnost ord
+    printf("DEFVAR GF@%%tmp_op1\n"); 
+    printf("DEFVAR GF@%%tmp_op2\n"); 
+    printf("DEFVAR GF@%%tmp_cmp\n"); 
     return generate_ast_nodes(ast);
 }
