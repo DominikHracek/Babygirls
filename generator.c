@@ -29,6 +29,35 @@ void generate_expression_stack(ArithmeticPart *part) {
         case ArithmeticPart_Identifier:
             printf("PUSHS GF@%s\n", part->Identifier.name);
             break;
+        case ArithmeticPart_FunctionCall:
+            if (strcmp(part->FunctionCall.name, "print") == 0) { //kontrola zda vestavena funkce print
+                for (int i = 0; i < part->FunctionCall.arguments.length; i++) {
+                    FunctionArgument arg = part->FunctionCall.arguments.items[i];
+                    if (arg.name != NULL) {
+                        printf("WRITE GF@%s\n", arg.name); //argument je promenna (napr. print(x))
+                    } 
+                    else if (arg.data_type != NULL && arg.data_type->tag == Known) {
+                        switch (arg.data_type->Known.tag) { //argument je prima hodnota (napr. print(5))
+                            case DataTypeWithValue_Int:
+                                printf("WRITE int@%d\n", arg.data_type->Known.Int.value);
+                                break;
+                            case DataTypeWithValue_Double:
+                                printf("WRITE float@%a\n", arg.data_type->Known.Double.value);
+                                break;
+                            case DataTypeWithValue_String:
+                                printf("WRITE string@");
+                                print_string_escape(arg.data_type->Known.String.value);
+                                printf("\n");
+                                break;
+                            case DataTypeWithValue_Unit:
+                                printf("WRITE nil@nil\n");
+                                break;
+                        }
+                    }
+                }
+                printf("PUSHS nil@nil\n"); //print nevraci nic (Unit), pro rovnovahu na zasobnik nil
+            }
+            break;
         case ArithmeticPart_Operation:
             generate_expression_stack(part->Operation.left_side);
             generate_expression_stack(part->Operation.right_side);
@@ -59,6 +88,16 @@ void generate_expression_stack(ArithmeticPart *part) {
                     break;
                 case Operation_Or:
                     printf("ORS\n");
+                    break;
+                case Operation_LessEqual:
+                    //a <= b je opak a > b
+                    printf("GTS\n");
+                    printf("NOTS\n");
+                    break;
+                case Operation_GreaterEqual:
+                    //a >= b je opak a < b
+                    printf("LTS\n");
+                    printf("NOTS\n");
                     break;
                 default:
                     break;
