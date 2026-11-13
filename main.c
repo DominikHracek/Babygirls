@@ -1,5 +1,6 @@
 #include "debug.h"
 #include "parser.h"
+#include "generator.h" 
 
 int main(void) {
     Parser parser;
@@ -9,7 +10,9 @@ int main(void) {
     int status = parse(&parser);
     if (status == 0) {
         Ast *ast = &parser.ast;
-        DBG(ast);
+        generate_code(ast); 
+    } else {
+        printf("Error!\n");
     }
     free_parser(&parser);
     return status;
