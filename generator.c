@@ -28,6 +28,10 @@ void generate_expression_stack(ArithmeticPart *part) {
         case ArithmeticPart_Double:
             printf("PUSHS float@%a\n", part->Double.value);
             break;
+        
+        case ArithmeticPart_Unit:
+            printf("PUSHS nil@nil\n");
+            break;
 
         case ArithmeticPart_Identifier:
             printf("PUSHS GF@%s\n", part->Identifier.name);
@@ -282,6 +286,11 @@ void generate_expression_stack(ArithmeticPart *part) {
                     printf("EQS\n");
                     break;
 
+                case Operation_NotEqual:
+                    printf("EQS\n");
+                    printf("NOTS\n");
+                    break;
+
                 case Operation_And:
                     printf("ANDS\n");
                     break;
@@ -356,6 +365,7 @@ int generate_ast_nodes(Ast *ast) {
                     generate_arithmetic(part.Statement.right_side, part.Statement.left_side->Variable.name);
                 } else {
                     generate_expression_stack(&part.Statement.right_side);
+                    printf("POPS GF@%%tmp_discard\n");
                 }
                 break;
 
@@ -388,5 +398,6 @@ int generate_code(Ast *ast) {
     printf("DEFVAR GF@%%tmp_op1\n"); 
     printf("DEFVAR GF@%%tmp_op2\n"); 
     printf("DEFVAR GF@%%tmp_cmp\n"); 
+    printf("DEFVAR GF@%%tmp_discard\n"); //zalozeni promenne pro zahozeny vysledek
     return generate_ast_nodes(ast);
 }
