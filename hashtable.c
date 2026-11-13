@@ -58,16 +58,16 @@ void free_hashtable_entry(HashtableEntry *entry) {
     case HashtableEntry_Variable:
         free(entry->Variable.name);
         if (entry->Variable.data_type != NULL) {
-            free_variable_value(entry->Variable.data_type);
+            free_variable_data_type(entry->Variable.data_type);
         }
         break;
     case HashtableEntry_FunctionSignature:
         free(entry->FunctionSignature.name);
-        free_function_arguments(&entry->FunctionSignature.arguments);
+        free_function_signature_arguments(&entry->FunctionSignature.arguments);
         break;
     case HashtableEntry_FunctionCall:
         free(entry->FunctionCall.name);
-        free_function_arguments(&entry->FunctionCall.arguments);
+        free_function_call_arguments(&entry->FunctionCall.arguments);
         break;
     }
     free(entry);
@@ -82,6 +82,7 @@ static int add_builtin_function(HashTable *self, char *name,
         return 1;
     }
     entry->tag = HashtableEntry_FunctionSignature;
+    entry->FunctionSignature.is_main = 0;
     entry->FunctionSignature.arguments.items = NULL;
     entry->FunctionSignature.arguments.length = 0;
     entry->FunctionSignature.arguments.capacity = 0;
@@ -92,26 +93,19 @@ static int add_builtin_function(HashTable *self, char *name,
         return 1;
     }
     for (int i = 0; i < arguments_length; i++) {
-        VariableValue *variable_value;
-        if (create_unknown_variable_value(&arguments[i], &variable_value) !=
-            0) {
-            fprintf(stderr, "out of memory\n");
-            free_hashtable_entry(entry);
-            return 1;
-        }
-        FunctionArgument argument;
+        FunctionSignatureArgument argument;
         argument.name = NULL;
-        if (create_function_argument_variable_value(variable_value,
-                                                    &argument.data_type) != 0) {
+        argument.data_type = malloc(sizeof(DataType));
+        if (argument.data_type == NULL) {
             fprintf(stderr, "out of memory\n");
-            free_variable_value(variable_value);
             free_hashtable_entry(entry);
             return 1;
         }
-        if (function_arguments_push(&entry->FunctionSignature.arguments,
-                                    argument) != 0) {
+        *argument.data_type = arguments[i];
+        if (function_signature_arguments_push(
+                &entry->FunctionSignature.arguments, argument) != 0) {
             fprintf(stderr, "out of memory\n");
-            free_function_argument_data_type(argument.data_type);
+            free(argument.data_type);
             free_hashtable_entry(entry);
             return 1;
         }

@@ -36,11 +36,12 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     }
     free_token(&open_paren);
 
-    FunctionArguments args = {.items = NULL, .length = 0, .capacity = 0};
+    FunctionSignatureArguments args = {
+        .items = NULL, .length = 0, .capacity = 0};
     while (1) {
         Token next;
         if (next_token(self, &next) != 0) {
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
@@ -54,14 +55,14 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         }
         if (next.type != T_IDENTIFIER) {
             free_token(&next);
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
         char *arg_name = strdup(next.value);
         free_token(&next);
         if (arg_name == NULL) {
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
@@ -69,7 +70,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         Token colon;
         if (expect_token(self, T_COLON, &colon) != 0) {
             free(arg_name);
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
@@ -78,7 +79,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         Token type_token;
         if (next_token(self, &type_token) != 0) {
             free(arg_name);
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
@@ -87,7 +88,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         free_token(&type_token);
         if (type_status != 0) {
             free(arg_name);
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
@@ -99,27 +100,20 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             free_token(&comma);
         }
 
-        VariableValue *variable_value;
-        if (create_unknown_variable_value(&data_type, &variable_value) != 0) {
-            free(arg_name);
-            free_function_arguments(&args);
-            free(name);
-            return 1;
-        }
-        FunctionArgument arg;
+        FunctionSignatureArgument arg;
         arg.name = arg_name;
-        if (create_function_argument_variable_value(variable_value,
-                                                    &arg.data_type) != 0) {
-            free_variable_value(variable_value);
+        arg.data_type = malloc(sizeof(DataType));
+        if (arg.data_type == NULL) {
             free(arg_name);
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
-        if (function_arguments_push(&args, arg) != 0) {
-            free_function_argument_data_type(arg.data_type);
+        *arg.data_type = data_type;
+        if (function_signature_arguments_push(&args, arg) != 0) {
+            free(arg.data_type);
             free(arg_name);
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
@@ -128,7 +122,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     DataType return_type = DataType_Unit;
     Token next;
     if (next_token(self, &next) != 0) {
-        free_function_arguments(&args);
+        free_function_signature_arguments(&args);
         free(name);
         return 1;
     }
@@ -140,7 +134,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
 
         Token type_token;
         if (next_token(self, &type_token) != 0) {
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
@@ -148,14 +142,14 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         int type_status = data_type_from_token(&type_token, &data_type);
         free_token(&type_token);
         if (type_status != 0) {
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
 
         Token equal;
         if (expect_token(self, T_EQUALS, &equal) != 0) {
-            free_function_arguments(&args);
+            free_function_signature_arguments(&args);
             free(name);
             return 1;
         }
@@ -166,7 +160,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         return_type = DataType_Unit;
     } else {
         free_token(&next);
-        free_function_arguments(&args);
+        free_function_signature_arguments(&args);
         free(name);
         return 1;
     }

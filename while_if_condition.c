@@ -47,20 +47,20 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
             next_token(self, &open_paren);
             free_token(&open_paren);
 
-            FunctionArguments args = {
+            FunctionCallArguments args = {
                 .items = NULL, .length = 0, .capacity = 0};
             while (peek_token(self, &peeked) == 0 && peeked->type != T_EOF &&
                    peeked->type != T_RIGHT_PAREN) {
                 ArithmeticPart *arg = malloc(sizeof(ArithmeticPart));
                 if (arg == NULL) {
-                    free_function_arguments(&args);
+                    free_function_call_arguments(&args);
                     free_token(&left_side_token);
                     return 1;
                 }
                 if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE,
                                       is_close_paren_or_comma, arg) != 0) {
                     free(arg);
-                    free_function_arguments(&args);
+                    free_function_call_arguments(&args);
                     free_token(&left_side_token);
                     return 1;
                 }
@@ -69,19 +69,13 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
                     next_token(self, &comma);
                     free_token(&comma);
                 }
-                FunctionArgument argument;
+                FunctionCallArgument argument;
                 argument.name = NULL;
-                if (create_function_argument_arithmetic_part(
-                        arg, &argument.data_type) != 0) {
+                argument.data_type = arg;
+                if (function_call_arguments_push(&args, argument) != 0) {
                     free_arithmetic_part(arg);
                     free(arg);
-                    free_function_arguments(&args);
-                    free_token(&left_side_token);
-                    return 1;
-                }
-                if (function_arguments_push(&args, argument) != 0) {
-                    free_function_argument_data_type(argument.data_type);
-                    free_function_arguments(&args);
+                    free_function_call_arguments(&args);
                     free_token(&left_side_token);
                     return 1;
                 }
@@ -93,7 +87,7 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
             left_side.tag = ArithmeticPart_FunctionCall;
             left_side.FunctionCall.name = strdup(left_side_token.value);
             if (left_side.FunctionCall.name == NULL) {
-                free_function_arguments(&args);
+                free_function_call_arguments(&args);
                 free_token(&left_side_token);
                 return 1;
             }
@@ -105,7 +99,6 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
                 free_token(&left_side_token);
                 return 1;
             }
-            left_side.Identifier.data_type = NULL;
         }
         break;
     }
@@ -118,6 +111,14 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
         left_side.Double.value = strtof(left_side_token.value, NULL);
         break;
     case T_LEFT_PAREN: {
+        Token *peeked;
+        if (peek_token(self, &peeked) == 0 && peeked->type == T_RIGHT_PAREN) {
+            Token close_paren;
+            next_token(self, &close_paren);
+            free_token(&close_paren);
+            left_side.tag = ArithmeticPart_Unit;
+            break;
+        }
         if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_close_paren,
                               &left_side) != 0) {
             free_token(&left_side_token);
@@ -129,7 +130,6 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
         }
         break;
     }
-    // maybe string
     case T_STRING:
         left_side.tag = ArithmeticPart_String;
         left_side.String.value = strdup(left_side_token.value);

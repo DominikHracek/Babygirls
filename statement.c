@@ -11,7 +11,7 @@
 static int is_line_end(Token *token) { return token->type == T_LF; }
 
 static int parse_left_side_statement(Parser *self, int mutability, char *name,
-                                     ArithmeticPart *arithmetic_part) {
+                                     StatementLeftSide **left_side) {
     DataType *data_type;
     if (read_data_type(self, &data_type) != 0) {
         return 1;
@@ -37,23 +37,29 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
         free(data_type);
         return 1;
     }
-    if (create_unknown_variable_value(data_type, &entry->Variable.data_type) !=
-        0) {
+    if (create_unknown_variable_data_type(data_type,
+                                          &entry->Variable.data_type) != 0) {
         free(entry->Variable.name);
         free(entry);
         free(data_type);
         return 1;
     }
-    entry->Variable.indent = self->indent;
     hashtable_insert(&self->hash_table, entry);
 
-    arithmetic_part->tag = ArithmeticPart_Identifier;
-    arithmetic_part->Identifier.name = strdup(name);
-    if (arithmetic_part->Identifier.name == NULL) {
+    *left_side = malloc(sizeof(StatementLeftSide));
+    if (*left_side == NULL) {
         free(data_type);
         return 1;
     }
-    arithmetic_part->Identifier.data_type = data_type;
+    (*left_side)->tag = StatementLeftSide_VariableDefinition;
+    (*left_side)->VariableDefinition.name = strdup(name);
+    if ((*left_side)->VariableDefinition.name == NULL) {
+        free(*left_side);
+        free(data_type);
+        return 1;
+    }
+    (*left_side)->VariableDefinition.data_type = data_type;
+    (*left_side)->VariableDefinition.mutability = mutability;
     return 0;
 }
 
@@ -63,26 +69,40 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
 // enum
 int parse_statement(Parser *self, char *name, int *variable_mutability,
                     AstPart *ast_part) {
-    DataType *data_type = NULL;
+    StatementLeftSide *left_side;
     if (variable_mutability != NULL) {
-        ArithmeticPart left_side;
         if (parse_left_side_statement(self, *variable_mutability, name,
                                       &left_side) != 0) {
             return 1;
         }
-        free(left_side.Identifier.name);
-        data_type = left_side.Identifier.data_type;
     } else {
         Token *peeked;
         int peek_status = peek_token(self, &peeked);
         if (peek_status == 0 && peeked->type == T_EOF) {
-            fprintf(stderr, "TODO: EOF after an identifier\n");
-            return 1;
+            char *identifier_name = strdup(name);
+            if (identifier_name == NULL) {
+                return 1;
+            }
+            ast_part->tag = Statement;
+            ast_part->Statement.left_side = NULL;
+            ast_part->Statement.right_side.tag = ArithmeticPart_Identifier;
+            ast_part->Statement.right_side.Identifier.name = identifier_name;
+            return 0;
         }
         if (peek_status == 0 && peeked->type == T_EQUALS) {
             Token equal_sign;
             next_token(self, &equal_sign);
             free_token(&equal_sign);
+            left_side = malloc(sizeof(StatementLeftSide));
+            if (left_side == NULL) {
+                return 1;
+            }
+            left_side->tag = StatementLeftSide_Identifier;
+            left_side->Identifier.name = strdup(name);
+            if (left_side->Identifier.name == NULL) {
+                free(left_side);
+                return 1;
+            }
         } else {
             ArithmeticPart right_side;
             if (parse_arithmetics(self, name, OPEN_PAREN_PRECEDENCE,
@@ -96,46 +116,10 @@ int parse_statement(Parser *self, char *name, int *variable_mutability,
         }
     }
 
-    long hashed_index;
-    HashtableEntry *found =
-        hashtable_get(&self->hash_table, name, &hashed_index);
-    if (found == NULL) {
-        free(data_type);
-        return 1;
-    }
-    if (found->tag != HashtableEntry_Variable) {
-        fprintf(stderr, "expected a variable\n");
-        free(data_type);
-        return 1;
-    }
-    int mutable_entry = found->Variable.mut;
-
-    HashtableEntry *left_side = malloc(sizeof(HashtableEntry));
-    if (left_side == NULL) {
-        free(data_type);
-        return 1;
-    }
-    left_side->tag = HashtableEntry_Variable;
-    left_side->Variable.mut = mutable_entry;
-    left_side->Variable.name = strdup(name);
-    if (left_side->Variable.name == NULL) {
-        free(left_side);
-        free(data_type);
-        return 1;
-    }
-    int unknown_status = create_unknown_variable_value(
-        data_type, &left_side->Variable.data_type);
-    free(data_type);
-    if (unknown_status != 0) {
-        free(left_side->Variable.name);
-        free(left_side);
-        return 1;
-    }
-    left_side->Variable.indent = self->indent;
     ArithmeticPart right_side;
     if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_line_end,
                           &right_side) != 0) {
-        free_hashtable_entry(left_side);
+        free_statement_left_side(left_side);
         return 1;
     }
 
