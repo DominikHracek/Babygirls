@@ -49,25 +49,28 @@ void generate_expression_stack(ArithmeticPart *part) {
                         printf("WRITE GF@%s\n", arg.name); //jinak normalni vypis
                         printf("LABEL print_end_%d\n", cur_pv);
                     }
-                    else if (arg.data_type != NULL && arg.data_type->tag == Known) {
-                        switch (arg.data_type->Known.tag) { //argument je prima hodnota (napr. print(5))
-                            case DataTypeWithValue_Int:
-                                printf("WRITE int@%d\n", arg.data_type->Known.Int.value);
-                                break;
+                    else if (arg.data_type != NULL && arg.data_type->tag == FunctionArgumentDataType_VariableValue) {
+                        VariableValue *vv = arg.data_type->VariableValue;
+                        if (vv != NULL && vv->tag == Known) {
+                            switch (vv->Known.tag) { //argument je prima hodnota (napr. print(5))
+                                case DataTypeWithValue_Int:
+                                    printf("WRITE int@%d\n", vv->Known.Int.value);
+                                    break;
 
-                            case DataTypeWithValue_Double:
-                                printf("WRITE float@%a\n", arg.data_type->Known.Double.value);
-                                break;
+                                case DataTypeWithValue_Double:
+                                    printf("WRITE float@%a\n", vv->Known.Double.value);
+                                    break;
 
-                            case DataTypeWithValue_String:
-                                printf("WRITE string@");
-                                print_string_escape(arg.data_type->Known.String.value);
-                                printf("\n");
-                                break;
+                                case DataTypeWithValue_String:
+                                    printf("WRITE string@");
+                                    print_string_escape(vv->Known.String.value);
+                                    printf("\n");
+                                    break;
 
-                            case DataTypeWithValue_Unit:
-                                printf("WRITE string@()\n");
-                                break;
+                                case DataTypeWithValue_Unit:
+                                    printf("WRITE string@()\n");
+                                    break;
+                            }
                         }
                     }
                 }
@@ -110,19 +113,20 @@ void generate_expression_stack(ArithmeticPart *part) {
                 if (arg.name != NULL) {
                     printf("STRLEN GF@%%tmp_result GF@%s\n", arg.name);
                 } else {
+                    VariableValue *vv = arg.data_type->VariableValue;
                     printf("STRLEN GF@%%tmp_result string@");
-                    print_string_escape(arg.data_type->Known.String.value);
+                    print_string_escape(vv->Known.String.value);
                     printf("\n");
                 }
-                printf("PUSHS GF@%%tmp_result\n"); 
-            } 
+            }
 
             else if (strcmp(part->FunctionCall.name, "chr") == 0) {
                 FunctionArgument arg = part->FunctionCall.arguments.items[0];
                 if (arg.name != NULL) {
                     printf("INT2CHAR GF@%%tmp_result GF@%s\n", arg.name);
                 } else {
-                    printf("INT2CHAR GF@%%tmp_result int@%d\n", arg.data_type->Known.Int.value);
+                    VariableValue *vv = arg.data_type->VariableValue;
+                    printf("INT2CHAR GF@%%tmp_result int@%d\n", vv->Known.Int.value);
                 }
                 printf("PUSHS GF@%%tmp_result\n");
             } 
@@ -136,15 +140,17 @@ void generate_expression_stack(ArithmeticPart *part) {
                 if (arg1.name != NULL) { //nacteni retezce do %tmp_op1
                     printf("MOVE GF@%%tmp_op1 GF@%s\n", arg1.name);
                 } else {
+                    VariableValue *vv1 = arg1.data_type->VariableValue;
                     printf("MOVE GF@%%tmp_op1 string@");
-                    print_string_escape(arg1.data_type->Known.String.value);
+                    print_string_escape(vv1->Known.String.value);
                     printf("\n");
                 }
                 
                 if (arg2.name != NULL) { //nacteni indexu do %tmp_op2
                     printf("MOVE GF@%%tmp_op2 GF@%s\n", arg2.name);
                 } else {
-                    printf("MOVE GF@%%tmp_op2 int@%d\n", arg2.data_type->Known.Int.value);
+                    VariableValue *vv2 = arg2.data_type->VariableValue;
+                    printf("MOVE GF@%%tmp_op2 int@%d\n", vv2->Known.Int.value);
                 }
                 
                 printf("STRLEN GF@%%tmp_cmp GF@%%tmp_op1\n"); //zjisteni delky
