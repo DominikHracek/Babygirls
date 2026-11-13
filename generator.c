@@ -51,7 +51,15 @@ void generate_expression_stack(ArithmeticPart *part) {
                 case Operation_Less:    
                     printf("LTS\n");
                     break;
-                // case Operation_Equal:       printf("EQS\n");  break; az se dodela parser
+                case Operation_Equal:
+                    printf("EQS\n");
+                    break;
+                case Operation_And:
+                    printf("ANDS\n");
+                    break;
+                case Operation_Or:
+                    printf("ORS\n");
+                    break;
                 default:
                     break;
     }
@@ -100,15 +108,26 @@ int generate_ast_nodes(Ast *ast) {
                 }
                 break;
             case Statement:
-                generate_arithmetic(part.Statement.right_side, part.Statement.left_side->name);
+                if (part.Statement.left_side != NULL) {
+                    generate_arithmetic(part.Statement.right_side, part.Statement.left_side->Variable.name);
+                } else {
+                    generate_expression_stack(&part.Statement.right_side);
+                }
                 break;
             case While: {
                 static int while_counter = 0;
                 int current_while = while_counter++;
                 printf("DEFVAR GF@%%while_cond_%d\n", current_while); //zalozeni docasne var pro vysledek podminky tohohle konkretniho cyklu
                 printf("LABEL while_start_%d\n", current_while);
-            }
+                char cond_var[32];
+                sprintf(cond_var, "%%while_cond_%d", current_while); //ulozeni vysledku do docasne promenne
+                generate_arithmetic(part.While.condition->Arithmetic, cond_var);
+                printf("JUMPIFEQ while_end_%d GF@%s bool@false\n", current_while, cond_var); //podm. skok na konec, kdyz podm. false
+                generate_ast_nodes(&part.While.body); //rek. volani pro generovani tela cyklu
+                printf("JUMP while_start_%d\n", current_while);
+                printf("LABEL while_end_%d\n", current_while);
                 break;
+            }
             default:
                 break;
     }
