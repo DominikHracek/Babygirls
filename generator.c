@@ -100,7 +100,7 @@ void generate_expression_stack(ArithmeticPart *part) {
                 printf("READ GF@%%tmp_read string\n");
                 printf("TYPE GF@%%tmp_cmp GF@%%tmp_read\n");
                 printf("JUMPIFNEQ read_ok_s_%d GF@%%tmp_cmp string@nil\n", cur_r);
-                printf("MOVE GF@%%tmp_read string@\n"); // Pri chybe vrati prazdny retezec
+                printf("MOVE GF@%%tmp_read string@\n"); //pri chybe vrati prazdny retezec
                 printf("LABEL read_ok_s_%d\n", cur_r);
                 printf("PUSHS GF@%%tmp_read\n");
             }
@@ -170,9 +170,51 @@ void generate_expression_stack(ArithmeticPart *part) {
             generate_expression_stack(part->Operation.left_side);
             generate_expression_stack(part->Operation.right_side);
             switch (part->Operation.operation) {
-                case Operation_Addition:     
-                    printf("ADDS\n");
+                case Operation_Addition: {
+                    static int add_cnt = 0;
+                    int cur_add = add_cnt++;
+                    
+                    printf("POPS GF@%%tmp_op2\n");
+                    printf("POPS GF@%%tmp_op1\n");
+                    
+                    //zjisteni typu leveho operandu
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                    
+                    //pokud string -> konkatenace
+                    printf("JUMPIFEQ add_str_%d GF@%%tmp_cmp string@string\n", cur_add);
+                    
+                    //zjisteni jestli je aspon jedno float
+                    printf("JUMPIFEQ add_float_%d GF@%%tmp_cmp string@float\n", cur_add);
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op2\n");
+                    printf("JUMPIFEQ add_float_%d GF@%%tmp_cmp string@float\n", cur_add);
+                    
+                    //obe int -> klasicke scitani
+                    printf("ADD GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
+                    printf("JUMP add_end_%d\n", cur_add);
+                    
+                    //kdyz string
+                    printf("LABEL add_str_%d\n", cur_add);
+                    printf("CONCAT GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
+                    printf("JUMP add_end_%d\n", cur_add);
+                    
+                    //kdyz float (prip. konverze operandu)
+                    printf("LABEL add_float_%d\n", cur_add);
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                    printf("JUMPIFNEQ add_c2_%d GF@%%tmp_cmp string@int\n", cur_add);
+                    printf("INT2FLOAT GF@%%tmp_op1 GF@%%tmp_op1\n");
+                    
+                    printf("LABEL add_c2_%d\n", cur_add);
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op2\n");
+                    printf("JUMPIFNEQ add_do_%d GF@%%tmp_cmp string@int\n", cur_add);
+                    printf("INT2FLOAT GF@%%tmp_op2 GF@%%tmp_op2\n");
+                    
+                    printf("LABEL add_do_%d\n", cur_add);
+                    printf("ADD GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
+                    
+                    printf("LABEL add_end_%d\n", cur_add);
+                    printf("PUSHS GF@%%tmp_result\n");
                     break;
+                }
 
                 case Operation_Subtraction:     
                     printf("SUBS\n");
