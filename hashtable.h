@@ -57,8 +57,6 @@ typedef struct {
     };
 } HashtableEntry;
 
-// TODO: change it to be heap allocated and fix moving elements when stretching
-// the size of the vec - means this needs to be changed to be a vec
 typedef struct {
     HashtableEntry **items;
     size_t length;
@@ -76,8 +74,6 @@ int hashtable_delete(HashTable *self, char *key);
 
 void hashtable_replace(HashTable *self, char *name,
                        HashtableEntry *left_size_variable);
-
-int clone_hashtable_entry(HashtableEntry *entry, HashtableEntry **copy);
 
 void free_hashtable_entry(HashtableEntry *entry);
 

@@ -220,8 +220,6 @@ int next_token(Parser *self, Token *token);
 
 int peek_token(Parser *self, Token **token);
 
-int token_to_string(const Token *token, char **string);
-
 int token_equals(const Token *left, const Token *right);
 
 int clone_token(const Token *token, Token **clone);
@@ -269,10 +267,6 @@ int expect_indent(Parser *self);
 
 int read_data_type(Parser *self, DataType **data_type);
 
-int copy_data_type(DataType *data_type, DataType **copy);
-
-DataType data_type_from_data_type_with_value(const DataTypeWithValue *value);
-
 int data_type_with_value_from_token(Parser *self, const Token *token,
                                     DataTypeWithValue *data_type);
 
@@ -293,8 +287,6 @@ void free_variable_value(VariableValue *variable_value);
 
 int arithmetic_part_from_token(Parser *self, Token *token,
                                ArithmeticPart *arithmetic_part);
-
-int ast_part_from_hashtable_entry(HashtableEntry *entry, AstPart *ast_part);
 
 int hashtable_entry_from_function_signature(FunctionSignature *signature,
                                             HashtableEntry **entry);
