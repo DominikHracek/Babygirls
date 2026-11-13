@@ -6,6 +6,8 @@
 
 typedef struct VariableValue VariableValue;
 
+typedef struct ArithmeticPart ArithmeticPart;
+
 typedef enum {
     DataType_Any,
     DataType_Int,
@@ -14,9 +16,22 @@ typedef enum {
     DataType_Unit,
 } DataType;
 
+typedef enum {
+    FunctionArgumentDataType_VariableValue,
+    FunctionArgumentDataType_ArithmeticPart,
+} FunctionArgumentDataTypeTag;
+
+typedef struct {
+    FunctionArgumentDataTypeTag tag;
+    union {
+        VariableValue *VariableValue;
+        ArithmeticPart *ArithmeticPart;
+    };
+} FunctionArgumentDataType;
+
 typedef struct {
     char *name;
-    VariableValue *data_type;
+    FunctionArgumentDataType *data_type;
 } FunctionArgument;
 
 typedef struct {

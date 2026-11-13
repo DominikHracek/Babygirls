@@ -289,6 +289,9 @@ void debug_token(FILE *out, const Token *value, int indent) {
     case T_IS_EQUAL:
         fputs("Equal", out);
         break;
+    case T_IS_NOT_EQUAL:
+        fputs("NotEqual", out);
+        break;
     case T_GREATER:
         fputs("Greater", out);
         break;
@@ -342,6 +345,28 @@ static void debug_option_string(FILE *out, const char *value, int indent) {
     debug_single(out, "Some", indent, inner_str, value);
 }
 
+static void inner_arithmetic_part(FILE *out, const void *value, int indent);
+
+static void debug_function_argument_data_type(
+    FILE *out, const FunctionArgumentDataType *value, int indent) {
+    switch (value->tag) {
+    case FunctionArgumentDataType_VariableValue:
+        debug_single(out, "VariableValue", indent, inner_variable_value,
+                     value->VariableValue);
+        break;
+    case FunctionArgumentDataType_ArithmeticPart:
+        debug_single(out, "ArithmeticPart", indent, inner_arithmetic_part,
+                     value->ArithmeticPart);
+        break;
+    }
+}
+
+static void inner_function_argument_data_type(FILE *out, const void *value,
+                                              int indent) {
+    debug_function_argument_data_type(
+        out, (const FunctionArgumentDataType *)value, indent);
+}
+
 void debug_function_argument(FILE *out, const FunctionArgument *value,
                              int indent) {
     fputs("FunctionArgument {\n", out);
@@ -351,7 +376,12 @@ void debug_function_argument(FILE *out, const FunctionArgument *value,
     fputs(",\n", out);
     pad(out, indent + 1);
     fputs("data_type: ", out);
-    debug_option_variable_value(out, value->data_type, indent + 1);
+    if (value->data_type == NULL) {
+        fputs("None", out);
+    } else {
+        debug_single(out, "Some", indent + 1, inner_function_argument_data_type,
+                     value->data_type);
+    }
     fputs(",\n", out);
     pad(out, indent);
     fputc('}', out);
@@ -426,6 +456,9 @@ void debug_operation(FILE *out, const Operation *value, int indent) {
         break;
     case Operation_GreaterEqual:
         fputs("GreaterEqual", out);
+        break;
+    case Operation_NotEqual:
+        fputs("NotEqual", out);
         break;
     case Operation_Equal:
         fputs("Equal", out);
@@ -524,6 +557,9 @@ void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent) {
         debug_single(out, "Double", indent, inner_f32, &number);
         break;
     }
+    case ArithmeticPart_String:
+        debug_single(out, "String", indent, inner_str, value->String.value);
+        break;
     case ArithmeticPart_Identifier:
         fputs("Identifier {\n", out);
         pad(out, indent + 1);

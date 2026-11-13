@@ -99,16 +99,25 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             free_token(&comma);
         }
 
+        VariableValue *variable_value;
+        if (create_unknown_variable_value(&data_type, &variable_value) != 0) {
+            free(arg_name);
+            free_function_arguments(&args);
+            free(name);
+            return 1;
+        }
         FunctionArgument arg;
         arg.name = arg_name;
-        if (create_unknown_variable_value(&data_type, &arg.data_type) != 0) {
+        if (create_function_argument_variable_value(variable_value,
+                                                    &arg.data_type) != 0) {
+            free_variable_value(variable_value);
             free(arg_name);
             free_function_arguments(&args);
             free(name);
             return 1;
         }
         if (function_arguments_push(&args, arg) != 0) {
-            free_variable_value(arg.data_type);
+            free_function_argument_data_type(arg.data_type);
             free(arg_name);
             free_function_arguments(&args);
             free(name);

@@ -90,38 +90,143 @@ int peek_token(Parser *self, Token **token) {
     return self->peeked_status;
 }
 
-int token_equals(const Token *left, const Token *right) {
-    if (left->type != right->type) {
-        return 0;
+int operation_compare(Operation operation, Operation other) {
+    switch (operation) {
+    case Operation_Or:
+        switch (other) {
+        case Operation_Or:
+            return 0;
+        default:
+            return 1;
+        }
+    case Operation_And:
+        switch (other) {
+        case Operation_Or:
+            return -1;
+        case Operation_And:
+            return 0;
+        default:
+            return 1;
+        }
+    case Operation_Equal:
+    case Operation_NotEqual:
+        switch (other) {
+        case Operation_Or:
+        case Operation_And:
+            return -1;
+        case Operation_Equal:
+        case Operation_NotEqual:
+            return 0;
+        default:
+            return 1;
+        }
+    case Operation_Less:
+    case Operation_LessEqual:
+    case Operation_GreaterEqual:
+    case Operation_Greater:
+        switch (other) {
+        case Operation_Or:
+        case Operation_And:
+        case Operation_Equal:
+        case Operation_NotEqual:
+            return -1;
+        case Operation_Less:
+        case Operation_LessEqual:
+        case Operation_GreaterEqual:
+        case Operation_Greater:
+            return 0;
+        default:
+            return 1;
+        }
+    case Operation_Addition:
+    case Operation_Subtraction:
+        switch (other) {
+        case Operation_Multiplication:
+        case Operation_Division:
+            return -1;
+        case Operation_Addition:
+        case Operation_Subtraction:
+            return 0;
+        default:
+            return 1;
+        }
+    case Operation_Multiplication:
+    case Operation_Division:
+        switch (other) {
+        case Operation_Multiplication:
+        case Operation_Division:
+            return 0;
+        default:
+            return 1;
+        }
     }
-    switch (left->type) {
-    case T_KEY_WORD:
-        return left->keyword == right->keyword;
-    case T_IDENTIFIER:
-    case T_STRING:
-        return strcmp(left->value, right->value) == 0;
-    case T_INTEGER:
-        return strtol(left->value, NULL, 10) == strtol(right->value, NULL, 10);
-    case T_DOUBLE:
-        return strtof(left->value, NULL) == strtof(right->value, NULL);
+    return 0;
+}
+
+int operation_from_token(const Token *token, Operation *operation) {
+    switch (token->type) {
+    case T_MULTIPLY:
+        *operation = Operation_Multiplication;
+        return 0;
+    case T_DIVIDED:
+        *operation = Operation_Division;
+        return 0;
+    case T_MINUS:
+        *operation = Operation_Subtraction;
+        return 0;
+    case T_PLUS:
+        *operation = Operation_Addition;
+        return 0;
+    case T_IS_EQUAL:
+        *operation = Operation_Equal;
+        return 0;
+    case T_IS_NOT_EQUAL:
+        *operation = Operation_NotEqual;
+        return 0;
+    case T_GREATER:
+        *operation = Operation_Greater;
+        return 0;
+    case T_GREATER_EQUAL:
+        *operation = Operation_GreaterEqual;
+        return 0;
+    case T_LESS:
+        *operation = Operation_Less;
+        return 0;
+    case T_LESS_EQUAL:
+        *operation = Operation_LessEqual;
+        return 0;
+    case T_OR:
+        *operation = Operation_Or;
+        return 0;
+    case T_AND:
+        *operation = Operation_And;
+        return 0;
     default:
         return 1;
     }
 }
 
-int clone_token(const Token *token, Token **clone) {
-    *clone = malloc(sizeof(Token));
-    if (*clone == NULL) {
-        return 1;
+short precedence_from_operation(Operation operation) {
+    switch (operation) {
+    case Operation_Multiplication:
+    case Operation_Division:
+        return 3;
+    case Operation_Addition:
+    case Operation_Subtraction:
+        return 4;
+    case Operation_Less:
+    case Operation_LessEqual:
+    case Operation_Greater:
+    case Operation_GreaterEqual:
+        return 6;
+    case Operation_NotEqual:
+    case Operation_Equal:
+        return 7;
+    case Operation_And:
+        return 11;
+    case Operation_Or:
+        return 12;
     }
-    **clone = *token;
-    (*clone)->value = malloc(token->capacity * sizeof(char));
-    if ((*clone)->value == NULL) {
-        free(*clone);
-        *clone = NULL;
-        return 1;
-    }
-    memcpy((*clone)->value, token->value, token->length + 1);
     return 0;
 }
 
@@ -231,6 +336,9 @@ void free_arithmetic_part(ArithmeticPart *arithmetic_part) {
     case ArithmeticPart_Double:
     case ArithmeticPart_Unit:
         break;
+    case ArithmeticPart_String:
+        free(arithmetic_part->String.value);
+        break;
     case ArithmeticPart_Identifier:
         free(arithmetic_part->Identifier.name);
         free(arithmetic_part->Identifier.data_type);
@@ -246,17 +354,6 @@ void free_data_type_with_value(DataTypeWithValue *data_type) {
     if (data_type->tag == DataTypeWithValue_String) {
         free(data_type->String.value);
     }
-}
-
-int create_known_variable_value(DataTypeWithValue data_type,
-                                VariableValue **variable_value) {
-    *variable_value = malloc(sizeof(VariableValue));
-    if (*variable_value == NULL) {
-        return 1;
-    }
-    (*variable_value)->tag = Known;
-    (*variable_value)->Known = data_type;
-    return 0;
 }
 
 int create_unknown_variable_value(DataType *data_type,
@@ -319,10 +416,167 @@ void free_function_arguments(FunctionArguments *arguments) {
     for (int i = 0; i < arguments->length; i++) {
         free(arguments->items[i].name);
         if (arguments->items[i].data_type != NULL) {
-            free_variable_value(arguments->items[i].data_type);
+            free_function_argument_data_type(arguments->items[i].data_type);
         }
     }
     free(arguments->items);
+}
+
+int copy_arithmetic_part(ArithmeticPart *arithmetic_part,
+                         ArithmeticPart *copy) {
+    copy->tag = arithmetic_part->tag;
+    switch (arithmetic_part->tag) {
+    case ArithmeticPart_Operation:
+        copy->Operation.operation = arithmetic_part->Operation.operation;
+        copy->Operation.left_side = malloc(sizeof(ArithmeticPart));
+        if (copy->Operation.left_side == NULL) {
+            return 1;
+        }
+        if (copy_arithmetic_part(arithmetic_part->Operation.left_side,
+                                 copy->Operation.left_side) != 0) {
+            free(copy->Operation.left_side);
+            return 1;
+        }
+        copy->Operation.right_side = malloc(sizeof(ArithmeticPart));
+        if (copy->Operation.right_side == NULL) {
+            free_arithmetic_part(copy->Operation.left_side);
+            free(copy->Operation.left_side);
+            return 1;
+        }
+        if (copy_arithmetic_part(arithmetic_part->Operation.right_side,
+                                 copy->Operation.right_side) != 0) {
+            free(copy->Operation.right_side);
+            free_arithmetic_part(copy->Operation.left_side);
+            free(copy->Operation.left_side);
+            return 1;
+        }
+        return 0;
+    case ArithmeticPart_Int:
+        copy->Int.value = arithmetic_part->Int.value;
+        return 0;
+    case ArithmeticPart_Double:
+        copy->Double.value = arithmetic_part->Double.value;
+        return 0;
+    case ArithmeticPart_String:
+        copy->String.value = strdup(arithmetic_part->String.value);
+        if (copy->String.value == NULL) {
+            return 1;
+        }
+        return 0;
+    case ArithmeticPart_Identifier:
+        copy->Identifier.name = strdup(arithmetic_part->Identifier.name);
+        if (copy->Identifier.name == NULL) {
+            return 1;
+        }
+        copy->Identifier.data_type = NULL;
+        if (arithmetic_part->Identifier.data_type != NULL) {
+            copy->Identifier.data_type = malloc(sizeof(DataType));
+            if (copy->Identifier.data_type == NULL) {
+                free(copy->Identifier.name);
+                return 1;
+            }
+            *copy->Identifier.data_type =
+                *arithmetic_part->Identifier.data_type;
+        }
+        return 0;
+    case ArithmeticPart_FunctionCall:
+        copy->FunctionCall.name = strdup(arithmetic_part->FunctionCall.name);
+        if (copy->FunctionCall.name == NULL) {
+            return 1;
+        }
+        if (copy_function_arguments(&arithmetic_part->FunctionCall.arguments,
+                                    &copy->FunctionCall.arguments) != 0) {
+            free(copy->FunctionCall.name);
+            return 1;
+        }
+        return 0;
+    case ArithmeticPart_Unit:
+        return 0;
+    }
+    return 0;
+}
+
+int create_function_argument_variable_value(
+    VariableValue *variable_value,
+    FunctionArgumentDataType **function_argument_data_type) {
+    *function_argument_data_type = malloc(sizeof(FunctionArgumentDataType));
+    if (*function_argument_data_type == NULL) {
+        return 1;
+    }
+    (*function_argument_data_type)->tag =
+        FunctionArgumentDataType_VariableValue;
+    (*function_argument_data_type)->VariableValue = variable_value;
+    return 0;
+}
+
+int create_function_argument_arithmetic_part(
+    ArithmeticPart *arithmetic_part,
+    FunctionArgumentDataType **function_argument_data_type) {
+    *function_argument_data_type = malloc(sizeof(FunctionArgumentDataType));
+    if (*function_argument_data_type == NULL) {
+        return 1;
+    }
+    (*function_argument_data_type)->tag =
+        FunctionArgumentDataType_ArithmeticPart;
+    (*function_argument_data_type)->ArithmeticPart = arithmetic_part;
+    return 0;
+}
+
+void free_function_argument_data_type(
+    FunctionArgumentDataType *function_argument_data_type) {
+    switch (function_argument_data_type->tag) {
+    case FunctionArgumentDataType_VariableValue:
+        free_variable_value(function_argument_data_type->VariableValue);
+        break;
+    case FunctionArgumentDataType_ArithmeticPart:
+        free_arithmetic_part(function_argument_data_type->ArithmeticPart);
+        free(function_argument_data_type->ArithmeticPart);
+        break;
+    }
+    free(function_argument_data_type);
+}
+
+int copy_function_argument_data_type(
+    FunctionArgumentDataType *function_argument_data_type,
+    FunctionArgumentDataType **copy) {
+    if (function_argument_data_type == NULL) {
+        *copy = NULL;
+        return 0;
+    }
+    switch (function_argument_data_type->tag) {
+    case FunctionArgumentDataType_VariableValue: {
+        VariableValue *variable_value;
+        if (copy_variable_value(function_argument_data_type->VariableValue,
+                                &variable_value) != 0) {
+            return 1;
+        }
+        if (create_function_argument_variable_value(variable_value, copy) !=
+            0) {
+            free_variable_value(variable_value);
+            return 1;
+        }
+        return 0;
+    }
+    case FunctionArgumentDataType_ArithmeticPart: {
+        ArithmeticPart *arithmetic_part = malloc(sizeof(ArithmeticPart));
+        if (arithmetic_part == NULL) {
+            return 1;
+        }
+        if (copy_arithmetic_part(function_argument_data_type->ArithmeticPart,
+                                 arithmetic_part) != 0) {
+            free(arithmetic_part);
+            return 1;
+        }
+        if (create_function_argument_arithmetic_part(arithmetic_part, copy) !=
+            0) {
+            free_arithmetic_part(arithmetic_part);
+            free(arithmetic_part);
+            return 1;
+        }
+        return 0;
+    }
+    }
+    return 0;
 }
 
 int copy_function_argument(FunctionArgument *argument, FunctionArgument *copy) {
@@ -333,7 +587,8 @@ int copy_function_argument(FunctionArgument *argument, FunctionArgument *copy) {
             return 1;
         }
     }
-    if (copy_variable_value(argument->data_type, &copy->data_type) != 0) {
+    if (copy_function_argument_data_type(argument->data_type,
+                                         &copy->data_type) != 0) {
         free(copy->name);
         return 1;
     }
@@ -354,7 +609,7 @@ int copy_function_arguments(FunctionArguments *arguments,
         if (function_arguments_push(copy, argument) != 0) {
             free(argument.name);
             if (argument.data_type != NULL) {
-                free_variable_value(argument.data_type);
+                free_function_argument_data_type(argument.data_type);
             }
             free_function_arguments(copy);
             return 1;
