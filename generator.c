@@ -38,8 +38,17 @@ void generate_expression_stack(ArithmeticPart *part) {
                 for (int i = 0; i < part->FunctionCall.arguments.length; i++) {
                     FunctionArgument arg = part->FunctionCall.arguments.items[i];
                     if (arg.name != NULL) {
-                        printf("WRITE GF@%s\n", arg.name); //argument je promenna (napr. print(x))
-                    } 
+                        //dynamicka typova kontrola promenne pro tisk Unit
+                        static int print_var_cnt = 0;
+                        int cur_pv = print_var_cnt++;
+                        printf("TYPE GF@%%tmp_cmp GF@%s\n", arg.name);
+                        printf("JUMPIFNEQ print_not_nil_%d GF@%%tmp_cmp string@nil\n", cur_pv);
+                        printf("WRITE string@()\n"); //kdyz je to nil (Unit), vypise ()
+                        printf("JUMP print_end_%d\n", cur_pv);
+                        printf("LABEL print_not_nil_%d\n", cur_pv);
+                        printf("WRITE GF@%s\n", arg.name); //jinak normalni vypis
+                        printf("LABEL print_end_%d\n", cur_pv);
+                    }
                     else if (arg.data_type != NULL && arg.data_type->tag == Known) {
                         switch (arg.data_type->Known.tag) { //argument je prima hodnota (napr. print(5))
                             case DataTypeWithValue_Int:
@@ -57,7 +66,7 @@ void generate_expression_stack(ArithmeticPart *part) {
                                 break;
 
                             case DataTypeWithValue_Unit:
-                                printf("WRITE nil@nil\n");
+                                printf("WRITE string@()\n");
                                 break;
                         }
                     }
@@ -67,17 +76,32 @@ void generate_expression_stack(ArithmeticPart *part) {
 
             else if (strcmp(part->FunctionCall.name, "readInt") == 0) {
                 //nacte cele cislo od uzivatele do pomocne promenne
+                static int r_cnt = 0; int cur_r = r_cnt++;
                 printf("READ GF@%%tmp_read int\n");
+                printf("TYPE GF@%%tmp_cmp GF@%%tmp_read\n");
+                printf("JUMPIFNEQ read_ok_i_%d GF@%%tmp_cmp string@nil\n", cur_r);
+                printf("MOVE GF@%%tmp_read int@0\n");
+                printf("LABEL read_ok_i_%d\n", cur_r);
                 printf("PUSHS GF@%%tmp_read\n");
-            } 
+            }
 
             else if (strcmp(part->FunctionCall.name, "readDouble") == 0) {
+                static int r_cnt = 0; int cur_r = r_cnt++;
                 printf("READ GF@%%tmp_read float\n");
+                printf("TYPE GF@%%tmp_cmp GF@%%tmp_read\n");
+                printf("JUMPIFNEQ read_ok_d_%d GF@%%tmp_cmp string@nil\n", cur_r);
+                printf("MOVE GF@%%tmp_read float@%a\n", 0.0); // Pri chybe vrati 0.0
+                printf("LABEL read_ok_d_%d\n", cur_r);
                 printf("PUSHS GF@%%tmp_read\n");
             } 
 
             else if (strcmp(part->FunctionCall.name, "readLine") == 0) {
+                static int r_cnt = 0; int cur_r = r_cnt++;
                 printf("READ GF@%%tmp_read string\n");
+                printf("TYPE GF@%%tmp_cmp GF@%%tmp_read\n");
+                printf("JUMPIFNEQ read_ok_s_%d GF@%%tmp_cmp string@nil\n", cur_r);
+                printf("MOVE GF@%%tmp_read string@\n"); // Pri chybe vrati prazdny retezec
+                printf("LABEL read_ok_s_%d\n", cur_r);
                 printf("PUSHS GF@%%tmp_read\n");
             }
 
@@ -162,40 +186,37 @@ void generate_expression_stack(ArithmeticPart *part) {
                     static int div_counter = 0;
                     int current_div = div_counter++;
                     
-                    // 1. Sundame hodnoty ze zasobniku (pozor na poradi: prvni se vynda pravy operand)
+                    //prvni ze zasobniku pravy operand
                     printf("POPS GF@%%tmp_op2\n");
                     printf("POPS GF@%%tmp_op1\n");
                     
-                    // 2. Zjistime typ prvniho a druheho operandu
+                    //zjisteni typu prvniho a druheho operandu
                     printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
                     printf("JUMPIFEQ div_is_float_%d GF@%%tmp_cmp string@float\n", current_div);
                     
                     printf("TYPE GF@%%tmp_cmp GF@%%tmp_op2\n");
                     printf("JUMPIFEQ div_is_float_%d GF@%%tmp_cmp string@float\n", current_div);
                     
-                    // 3. Pokud ani jeden neni float, delime celociselne (IDIV)
+                    //kdyz ani jeden float, delime IDIV
                     printf("IDIV GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
                     printf("JUMP div_end_%d\n", current_div);
                     
-                    // 4. Pokud je alespon jeden float, musime prevest vsechno na float a pouzit DIV
+                    //kdyz je alespon jeden float, prevod vseho na float a DIV
                     printf("LABEL div_is_float_%d\n", current_div);
                     
-                    // Pripadna konverze leveho operandu
+                    //prip. konverze leveho a praveho operandu
                     printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
                     printf("JUMPIFNEQ div_conv2_%d GF@%%tmp_cmp string@int\n", current_div);
                     printf("INT2FLOAT GF@%%tmp_op1 GF@%%tmp_op1\n");
-                    
-                    // Pripadna konverze praveho operandu
+                    //pravy
                     printf("LABEL div_conv2_%d\n", current_div);
                     printf("TYPE GF@%%tmp_cmp GF@%%tmp_op2\n");
                     printf("JUMPIFNEQ div_do_%d GF@%%tmp_cmp string@int\n", current_div);
                     printf("INT2FLOAT GF@%%tmp_op2 GF@%%tmp_op2\n");
                     
-                    // 5. Provedeni desetinnneho deleni
-                    printf("LABEL div_do_%d\n", current_div);
+                    printf("LABEL div_do_%d\n", current_div); //kdyz oba float, deset. deleni
                     printf("DIV GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
                     
-                    // 6. Konec - spolecne vraceni vysledku na zasobnik
                     printf("LABEL div_end_%d\n", current_div);
                     printf("PUSHS GF@%%tmp_result\n");
                     break;
