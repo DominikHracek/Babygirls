@@ -2,15 +2,14 @@
 #include "scanner.h"
 #include <stdlib.h>
 
+static int is_then_token(Token *token) {
+    return token->type == T_KEY_WORD && token->keyword == KW_then;
+}
+
 int parse_if(Parser *self, AstPart *ast_part) {
     ArithmeticPart condition;
-    Token condition_token = {.type = T_KEY_WORD,
-                             .keyword = KW_then,
-                             .value = NULL,
-                             .line = 0,
-                             .length = 0,
-                             .capacity = 0};
-    if (parse_condition(self, &condition_token, &condition) != 0) {
+    if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_then_token,
+                          &condition) != 0) {
         return 1;
     }
     short if_indent = self->indent;

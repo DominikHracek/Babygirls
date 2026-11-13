@@ -14,6 +14,8 @@ typedef struct {
     int capacity;
 } Ast;
 
+#define OPEN_PAREN_PRECEDENCE (255)
+
 typedef struct {
     Ast ast;
     Token peeked;
@@ -80,17 +82,17 @@ typedef enum {
     Operation_LessEqual,
     Operation_Greater,
     Operation_GreaterEqual,
+    Operation_NotEqual,
     Operation_Equal,
     Operation_Or,
     Operation_And,
 } Operation;
 
-typedef struct ArithmeticPart ArithmeticPart;
-
 typedef enum {
     ArithmeticPart_Operation,
     ArithmeticPart_Int,
     ArithmeticPart_Double,
+    ArithmeticPart_String,
     ArithmeticPart_Identifier,
     ArithmeticPart_FunctionCall,
     // TODO: check if this is possible to happen and is correct - maybe a
@@ -117,6 +119,10 @@ struct ArithmeticPart {
         struct {
             float value;
         } Double;
+
+        struct {
+            char *value;
+        } String;
 
         struct {
             char *name;
@@ -220,9 +226,11 @@ int next_token(Parser *self, Token *token);
 
 int peek_token(Parser *self, Token **token);
 
-int token_equals(const Token *left, const Token *right);
+int operation_compare(Operation operation, Operation other);
 
-int clone_token(const Token *token, Token **clone);
+int operation_from_token(const Token *token, Operation *operation);
+
+short precedence_from_operation(Operation operation);
 
 int data_type_from_token(const Token *token, DataType *data_type);
 
@@ -235,6 +243,19 @@ void free_ast_part(AstPart *ast_part);
 void free_arithmetic_part(ArithmeticPart *arithmetic_part);
 
 void free_function_arguments(FunctionArguments *arguments);
+
+int create_function_argument_variable_value(
+    VariableValue *variable_value,
+    FunctionArgumentDataType **function_argument_data_type);
+
+int create_function_argument_arithmetic_part(
+    ArithmeticPart *arithmetic_part,
+    FunctionArgumentDataType **function_argument_data_type);
+
+void free_function_argument_data_type(
+    FunctionArgumentDataType *function_argument_data_type);
+
+int copy_arithmetic_part(ArithmeticPart *arithmetic_part, ArithmeticPart *copy);
 
 int copy_function_argument(FunctionArgument *argument, FunctionArgument *copy);
 
@@ -256,8 +277,10 @@ int parse_while(Parser *self, AstPart *ast_part);
 
 int parse_if(Parser *self, AstPart *ast_part);
 
-int parse_condition(Parser *self, Token *condition_token,
-                    ArithmeticPart *condition);
+int parse_arithmetics(Parser *self, char *precalculated_left_side,
+                      short precedence,
+                      int (*breaking_token_condition)(Token *),
+                      ArithmeticPart *arithmetic_part);
 
 int expect_token(Parser *self, tType type, Token *token);
 
@@ -274,9 +297,6 @@ int copy_data_type_with_value(DataTypeWithValue *value,
                               DataTypeWithValue *copy);
 
 void free_data_type_with_value(DataTypeWithValue *data_type);
-
-int create_known_variable_value(DataTypeWithValue data_type,
-                                VariableValue **variable_value);
 
 int create_unknown_variable_value(DataType *data_type,
                                   VariableValue **variable_value);

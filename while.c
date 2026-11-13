@@ -2,15 +2,14 @@
 #include "scanner.h"
 #include <stdlib.h>
 
+static int is_do_token(Token *token) {
+    return token->type == T_KEY_WORD && token->keyword == KW_do;
+}
+
 int parse_while(Parser *self, AstPart *ast_part) {
     ArithmeticPart condition;
-    Token condition_token = {.type = T_KEY_WORD,
-                             .keyword = KW_do,
-                             .value = NULL,
-                             .line = 0,
-                             .length = 0,
-                             .capacity = 0};
-    if (parse_condition(self, &condition_token, &condition) != 0) {
+    if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_do_token,
+                          &condition) != 0) {
         return 1;
     }
     short while_indent = self->indent;
@@ -74,7 +73,7 @@ int parse_while(Parser *self, AstPart *ast_part) {
     new_condition->tag = Arithmetic;
     new_condition->Arithmetic = condition;
     ast_part->tag = While;
-    ast_part->If.condition = new_condition;
-    ast_part->If.body = body;
+    ast_part->While.condition = new_condition;
+    ast_part->While.body = body;
     return 0;
 }

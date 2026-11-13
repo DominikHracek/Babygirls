@@ -92,18 +92,26 @@ static int add_builtin_function(HashTable *self, char *name,
         return 1;
     }
     for (int i = 0; i < arguments_length; i++) {
-        FunctionArgument argument;
-        argument.name = NULL;
-        if (create_unknown_variable_value(&arguments[i], &argument.data_type) !=
+        VariableValue *variable_value;
+        if (create_unknown_variable_value(&arguments[i], &variable_value) !=
             0) {
             fprintf(stderr, "out of memory\n");
+            free_hashtable_entry(entry);
+            return 1;
+        }
+        FunctionArgument argument;
+        argument.name = NULL;
+        if (create_function_argument_variable_value(variable_value,
+                                                    &argument.data_type) != 0) {
+            fprintf(stderr, "out of memory\n");
+            free_variable_value(variable_value);
             free_hashtable_entry(entry);
             return 1;
         }
         if (function_arguments_push(&entry->FunctionSignature.arguments,
                                     argument) != 0) {
             fprintf(stderr, "out of memory\n");
-            free_variable_value(argument.data_type);
+            free_function_argument_data_type(argument.data_type);
             free_hashtable_entry(entry);
             return 1;
         }
