@@ -158,9 +158,48 @@ void generate_expression_stack(ArithmeticPart *part) {
                     printf("MULS\n");
                     break;
 
-                case Operation_Division:     
-                    printf("DIVS\n");
+                case Operation_Division: {
+                    static int div_counter = 0;
+                    int current_div = div_counter++;
+                    
+                    // 1. Sundame hodnoty ze zasobniku (pozor na poradi: prvni se vynda pravy operand)
+                    printf("POPS GF@%%tmp_op2\n");
+                    printf("POPS GF@%%tmp_op1\n");
+                    
+                    // 2. Zjistime typ prvniho a druheho operandu
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                    printf("JUMPIFEQ div_is_float_%d GF@%%tmp_cmp string@float\n", current_div);
+                    
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op2\n");
+                    printf("JUMPIFEQ div_is_float_%d GF@%%tmp_cmp string@float\n", current_div);
+                    
+                    // 3. Pokud ani jeden neni float, delime celociselne (IDIV)
+                    printf("IDIV GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
+                    printf("JUMP div_end_%d\n", current_div);
+                    
+                    // 4. Pokud je alespon jeden float, musime prevest vsechno na float a pouzit DIV
+                    printf("LABEL div_is_float_%d\n", current_div);
+                    
+                    // Pripadna konverze leveho operandu
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                    printf("JUMPIFNEQ div_conv2_%d GF@%%tmp_cmp string@int\n", current_div);
+                    printf("INT2FLOAT GF@%%tmp_op1 GF@%%tmp_op1\n");
+                    
+                    // Pripadna konverze praveho operandu
+                    printf("LABEL div_conv2_%d\n", current_div);
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op2\n");
+                    printf("JUMPIFNEQ div_do_%d GF@%%tmp_cmp string@int\n", current_div);
+                    printf("INT2FLOAT GF@%%tmp_op2 GF@%%tmp_op2\n");
+                    
+                    // 5. Provedeni desetinnneho deleni
+                    printf("LABEL div_do_%d\n", current_div);
+                    printf("DIV GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
+                    
+                    // 6. Konec - spolecne vraceni vysledku na zasobnik
+                    printf("LABEL div_end_%d\n", current_div);
+                    printf("PUSHS GF@%%tmp_result\n");
                     break;
+                }
 
                 case Operation_Greater: 
                     printf("GTS\n");
@@ -276,7 +315,7 @@ int generate_code(Ast *ast) {
     printf(".IFJcode26\n");     //povinna hlavicka
     printf("DEFVAR GF@%%tmp_read\n"); //zalozeni pomocne promenne pro cteni z klavesnice
     printf("DEFVAR GF@%%tmp_result\n"); //zalozeni pomoc. prom. pro vysledky text. operaci
-    //pridano pro bezpecnost ord
+    //pridano pro overovani nekolika casti
     printf("DEFVAR GF@%%tmp_op1\n"); 
     printf("DEFVAR GF@%%tmp_op2\n"); 
     printf("DEFVAR GF@%%tmp_cmp\n"); 
