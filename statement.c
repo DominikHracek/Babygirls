@@ -1,7 +1,6 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
-#include "debug.h"
 #include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
@@ -337,7 +336,7 @@ static int parse_right_side_statement(Parser *self,
 }
 
 // TODO: actually implement this
-// NOTE: can we just return an `AstPart`? Because Int(i32) is already in AstPart
+// NOTE: can we just return an `AstPart`? Because Int(int) is already in AstPart
 // so the ArithmeticPart can just become yet another variant of the `ArtPart`
 // enum
 int parse_statement(Parser *self, char *name, int *variable_mutability,

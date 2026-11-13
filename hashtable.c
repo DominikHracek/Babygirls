@@ -53,68 +53,6 @@ static char *get_name(HashtableEntry *self) {
     }
 }
 
-int clone_hashtable_entry(HashtableEntry *entry, HashtableEntry **copy) {
-    *copy = malloc(sizeof(HashtableEntry));
-    if (*copy == NULL) {
-        return 1;
-    }
-    (*copy)->tag = entry->tag;
-    switch (entry->tag) {
-    case HashtableEntry_Variable:
-        (*copy)->Variable.mut = entry->Variable.mut;
-        (*copy)->Variable.name = strdup(entry->Variable.name);
-        if ((*copy)->Variable.name == NULL) {
-            free(*copy);
-            *copy = NULL;
-            return 1;
-        }
-        if (copy_variable_value(entry->Variable.data_type,
-                                &(*copy)->Variable.data_type) != 0) {
-            free((*copy)->Variable.name);
-            free(*copy);
-            *copy = NULL;
-            return 1;
-        }
-        (*copy)->Variable.indent = entry->Variable.indent;
-        break;
-    case HashtableEntry_FunctionSignature:
-        (*copy)->FunctionSignature.name = strdup(entry->FunctionSignature.name);
-        if ((*copy)->FunctionSignature.name == NULL) {
-            free(*copy);
-            *copy = NULL;
-            return 1;
-        }
-        if (copy_function_arguments(&entry->FunctionSignature.arguments,
-                                    &(*copy)->FunctionSignature.arguments) !=
-            0) {
-            free((*copy)->FunctionSignature.name);
-            free(*copy);
-            *copy = NULL;
-            return 1;
-        }
-        (*copy)->FunctionSignature.return_type =
-            entry->FunctionSignature.return_type;
-        (*copy)->FunctionSignature.indent = entry->FunctionSignature.indent;
-        break;
-    case HashtableEntry_FunctionCall:
-        (*copy)->FunctionCall.name = strdup(entry->FunctionCall.name);
-        if ((*copy)->FunctionCall.name == NULL) {
-            free(*copy);
-            *copy = NULL;
-            return 1;
-        }
-        if (copy_function_arguments(&entry->FunctionCall.arguments,
-                                    &(*copy)->FunctionCall.arguments) != 0) {
-            free((*copy)->FunctionCall.name);
-            free(*copy);
-            *copy = NULL;
-            return 1;
-        }
-        break;
-    }
-    return 0;
-}
-
 void free_hashtable_entry(HashtableEntry *entry) {
     switch (entry->tag) {
     case HashtableEntry_Variable:
@@ -290,12 +228,6 @@ void hashtable_insert(HashTable *self, HashtableEntry *key) {
     size_t index =
         (size_t)hashtable_get_index(self, name, ToFind_FirstEmptySpace);
 
-    // TODO: finish
-    // I'm doing this the expensive way for now instead of in-place
-    // if self.length == self.items.len() {
-    //     let new_hash_table = Vec::with_capacity(self.length * 2).fill(None);
-    // }
-
     if (self->items[index] != NULL) {
         free_hashtable_entry(self->items[index]);
     }
@@ -305,8 +237,6 @@ void hashtable_insert(HashTable *self, HashtableEntry *key) {
 
 int hashtable_delete(HashTable *self, char *key) {
     long found_index;
-    // NOTE: should we take ownership of the variable instead so that it cannot
-    // be used to delete the same index again?
     HashtableEntry *variable = hashtable_get(self, key, &found_index);
     long index = found_index;
     if (variable == NULL) {

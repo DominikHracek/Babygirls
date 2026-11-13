@@ -1,4 +1,3 @@
-#include "debug.h"
 #include "parser.h"
 #include "scanner.h"
 #include <stdlib.h>
@@ -249,8 +248,6 @@ int parse_condition(Parser *self, Token *condition_token,
         Token next;
         next_token(self, &next);
         if (!is_allowed(prev_token, &next)) {
-            DBG(prev_token);
-            DBG(&next);
             free_token(&next);
             goto cleanup;
         }
@@ -402,7 +399,6 @@ int parse_condition(Parser *self, Token *condition_token,
             break;
         }
         default:
-            DBG(&next);
             free_token(&next);
             goto cleanup;
         }

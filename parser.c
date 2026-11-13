@@ -36,7 +36,6 @@ void free_parser(Parser *self) {
 
 int ast_push(Parser *self, AstPart astpart) {
     if (self->ast.length >= self->ast.capacity) {
-        printf("%d - %d\n", self->ast.length, self->ast.capacity);
         int new_capacity = self->ast.capacity * 2;
         AstPart *new_parser =
             realloc(self->ast.parts, new_capacity * sizeof(AstPart));
@@ -89,131 +88,6 @@ int peek_token(Parser *self, Token **token) {
     }
     *token = &self->peeked;
     return self->peeked_status;
-}
-
-int token_to_string(const Token *token, char **string) {
-    const char *text = NULL;
-    char number[32];
-    switch (token->type) {
-    case T_KEY_WORD:
-        switch (token->keyword) {
-        case KW_def:
-            text = "def";
-            break;
-        case KW_do:
-            text = "do";
-            break;
-        case KW_Double:
-            text = "double";
-            break;
-        case KW_else:
-            text = "else";
-            break;
-        case KW_if:
-            text = "if";
-            break;
-        case KW_import:
-            text = "import";
-            break;
-        case KW_Int:
-            text = "int";
-            break;
-        case KW_return:
-            text = "return";
-            break;
-        case KW_String:
-            text = "string";
-            break;
-        case KW_then:
-            text = "then";
-            break;
-        case KW_Unit:
-            text = "unit";
-            break;
-        case KW_val:
-            text = "val";
-            break;
-        case KW_var:
-            text = "var";
-            break;
-        case KW_while:
-            text = "while";
-            break;
-        default:
-            return 1;
-        }
-        break;
-    case T_IDENTIFIER:
-    case T_DOUBLE:
-    case T_STRING:
-        text = token->value;
-        break;
-    case T_INTEGER:
-        snprintf(number, sizeof(number), "%ld", strtol(token->value, NULL, 10));
-        text = number;
-        break;
-    case T_LEFT_PAREN:
-        text = "(";
-        break;
-    case T_RIGHT_PAREN:
-        text = ")";
-        break;
-    case T_DOT:
-        text = ".";
-        break;
-    case T_MULTIPLY:
-        text = "*";
-        break;
-    case T_DIVIDED:
-        text = "/";
-        break;
-    case T_COLON:
-        text = ":";
-        break;
-    case T_SEMICOLON:
-        text = ";";
-        break;
-    case T_COMMA:
-        text = ",";
-        break;
-    case T_MINUS:
-        text = "-";
-        break;
-    case T_PLUS:
-        text = "+";
-        break;
-    case T_EQUALS:
-        text = "=";
-        break;
-    case T_GREATER:
-        text = ">";
-        break;
-    case T_GREATER_EQUAL:
-        text = ">=";
-        break;
-    case T_LESS:
-        text = "<";
-        break;
-    case T_LESS_EQUAL:
-        text = "<=";
-        break;
-    case T_AT:
-        text = "main";
-        break;
-    case T_LF:
-        text = "\n";
-        break;
-    default:
-        return 1;
-    }
-    if (text == NULL) {
-        return 1;
-    }
-    *string = strdup(text);
-    if (*string == NULL) {
-        return 1;
-    }
-    return 0;
 }
 
 int token_equals(const Token *left, const Token *right) {
@@ -400,19 +274,6 @@ int create_unknown_variable_value(DataType *data_type,
     return 0;
 }
 
-int copy_data_type(DataType *data_type, DataType **copy) {
-    if (data_type == NULL) {
-        *copy = NULL;
-        return 0;
-    }
-    *copy = malloc(sizeof(DataType));
-    if (*copy == NULL) {
-        return 1;
-    }
-    **copy = *data_type;
-    return 0;
-}
-
 int copy_data_type_with_value(DataTypeWithValue *value,
                               DataTypeWithValue *copy) {
     *copy = *value;
@@ -583,20 +444,6 @@ int read_data_type(Parser *self, DataType **data_type) {
     return 0;
 }
 
-DataType data_type_from_data_type_with_value(const DataTypeWithValue *value) {
-    switch (value->tag) {
-    case DataTypeWithValue_Int:
-        return DataType_Int;
-    case DataTypeWithValue_String:
-        return DataType_String;
-    case DataTypeWithValue_Double:
-        return DataType_Double;
-    case DataTypeWithValue_Unit:
-        return DataType_Unit;
-    }
-    return DataType_Unit;
-}
-
 int data_type_with_value_from_token(Parser *self, const Token *token,
                                     DataTypeWithValue *data_type) {
     switch (token->type) {
@@ -651,22 +498,6 @@ int arithmetic_part_from_token(Parser *self, Token *token,
         arithmetic_part->Int.value = (int)strtol(token->value, NULL, 10);
         return 0;
     default:
-        return 1;
-    }
-}
-
-int ast_part_from_hashtable_entry(HashtableEntry *entry, AstPart *ast_part) {
-    switch (entry->tag) {
-    case HashtableEntry_Variable:
-        ast_part->tag = Variable;
-        ast_part->Variable.mut = entry->Variable.mut;
-        ast_part->Variable.name = entry->Variable.name;
-        ast_part->Variable.data_type = entry->Variable.data_type;
-        ast_part->Variable.indent = entry->Variable.indent;
-        free(entry);
-        return 0;
-    default:
-        free_hashtable_entry(entry);
         return 1;
     }
 }

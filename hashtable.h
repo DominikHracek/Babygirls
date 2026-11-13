@@ -77,8 +77,6 @@ int hashtable_delete(HashTable *self, char *key);
 void hashtable_replace(HashTable *self, char *name,
                        HashtableEntry *left_size_variable);
 
-int clone_hashtable_entry(HashtableEntry *entry, HashtableEntry **copy);
-
 void free_hashtable_entry(HashtableEntry *entry);
 
 #endif
