@@ -53,6 +53,11 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
             free_token(&next);
             break;
         }
+        if (next.type == T_LF || next.type == T_INDENT ||
+            next.type == T_DEDENT) {
+            free_token(&next);
+            continue;
+        }
         if (next.type != T_IDENTIFIER) {
             free_token(&next);
             free_function_signature_arguments(&args);
@@ -97,7 +102,17 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         if (peek_token(self, &peeked) == 0 && peeked->type == T_COMMA) {
             Token comma;
             next_token(self, &comma);
+            int comma_line = comma.line;
             free_token(&comma);
+            if (peek_token(self, &peeked) != 0 || peeked->type == T_EOF ||
+                (peeked->line == comma_line && peeked->type != T_LF &&
+                 peeked->type != T_INDENT && peeked->type != T_DEDENT &&
+                 peeked->type != T_IDENTIFIER)) {
+                free(arg_name);
+                free_function_signature_arguments(&args);
+                free(name);
+                return 1;
+            }
         }
 
         FunctionSignatureArgument arg;

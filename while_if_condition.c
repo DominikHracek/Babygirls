@@ -67,7 +67,22 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
                 if (peek_token(self, &peeked) == 0 && peeked->type == T_COMMA) {
                     Token comma;
                     next_token(self, &comma);
+                    int comma_line = comma.line;
                     free_token(&comma);
+                    if (peek_token(self, &peeked) != 0 ||
+                        peeked->type == T_EOF ||
+                        (peeked->line == comma_line && peeked->type != T_LF &&
+                         peeked->type != T_INDENT && peeked->type != T_DEDENT &&
+                         peeked->type != T_IDENTIFIER &&
+                         peeked->type != T_INTEGER &&
+                         peeked->type != T_DOUBLE && peeked->type != T_STRING &&
+                         peeked->type != T_LEFT_PAREN)) {
+                        free_arithmetic_part(arg);
+                        free(arg);
+                        free_function_call_arguments(&args);
+                        free_token(&left_side_token);
+                        return 1;
+                    }
                 }
                 FunctionCallArgument argument;
                 argument.name = NULL;

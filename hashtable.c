@@ -81,6 +81,9 @@ static int add_builtin_function(HashTable *self, char *name,
         fprintf(stderr, "out of memory\n");
         return 1;
     }
+
+    // each built-in function is marked as not main and their parameters and
+    // return types are specified in the arguments
     entry->tag = HashtableEntry_FunctionSignature;
     entry->FunctionSignature.is_main = 0;
     entry->FunctionSignature.arguments.items = NULL;
@@ -92,6 +95,10 @@ static int add_builtin_function(HashTable *self, char *name,
         free_hashtable_entry(entry);
         return 1;
     }
+
+    // create a vector with all the arguments with their data types set
+    // note that the name is not important here as we only care about the data
+    // type for the future type checking
     for (int i = 0; i < arguments_length; i++) {
         FunctionSignatureArgument argument;
         argument.name = NULL;
@@ -194,6 +201,8 @@ static long hashtable_get_index(HashTable *self, char *key, ToFind to_find) {
     unsigned long long hash = hash_key(key);
     long index = (long)(hash % HASH_TABLE_SIZE);
     long last_matching_index = index;
+
+    // find the first occurrence of the key
     while (self->items[index] != NULL &&
            strcmp(get_name(self->items[index]), key) != 0) {
         index = (index + 1) % HASH_TABLE_SIZE;
@@ -201,6 +210,7 @@ static long hashtable_get_index(HashTable *self, char *key, ToFind to_find) {
 
     switch (to_find) {
     case ToFind_LastMatchingElement:
+        // find the last matching element - for hashtable_get
         while (self->items[index] != NULL) {
             if (strcmp(get_name(self->items[index]), key) == 0) {
                 last_matching_index = index;
@@ -209,6 +219,8 @@ static long hashtable_get_index(HashTable *self, char *key, ToFind to_find) {
         }
         break;
     case ToFind_FirstEmptySpace:
+        // find the first available spot after the last matching element - for
+        // hashtable_insert
         while (self->items[index] != NULL) {
             index = (index + 1) % HASH_TABLE_SIZE;
         }
@@ -245,8 +257,11 @@ int hashtable_delete(HashTable *self, char *key) {
         return 0;
     }
 
+    // the target index is the index of an element we want to replace
     long target_index = index;
+    // the source index is the index of an element we will be replacing with
     long source_index;
+    // if at the end of the hashtable -> move to the beginning
     if (target_index < HASH_TABLE_SIZE - 1) {
         source_index = target_index + 1;
     } else {
@@ -254,6 +269,7 @@ int hashtable_delete(HashTable *self, char *key) {
     }
 
     while (1) {
+        // move by one element
         long next_index =
             (HASH_TABLE_SIZE + source_index + 1) % HASH_TABLE_SIZE;
         HashtableEntry *next = self->items[next_index];
@@ -262,6 +278,7 @@ int hashtable_delete(HashTable *self, char *key) {
             break;
         }
         unsigned long long hash = hash_key(get_name(next));
+        // if the has of the element is below  ffhas
         if (hash <= (unsigned long long)target_index) {
             if (target_index >= HASH_TABLE_SIZE) {
                 fprintf(stderr, "index out of bounds\n");
