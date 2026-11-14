@@ -2,7 +2,6 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "semantic.h"
-#include "debug.h"
 #include "hashtable.h" //to look up variable attributes
 #include "parser.h"
 #include <stdio.h>
@@ -118,6 +117,52 @@ int function_call(AstPart call) {
     return 0;
 }
 
+int statement_handling(Parser *self, AstPart statement) {
+    // Left side of the statemenet "var result = 1"
+
+    // I create instance of element in HT to use it for searching for or inserting information to
+    // the HT
+
+    HashtableEntry *element_variable = malloc(sizeof(HashtableEntry));
+    if (element_variable == NULL) {
+        fprintf(stderr, "Error allocting new_element_variable\n");
+        free_hashtable_entry(element_variable);
+        return 1; // malloc error
+    }
+    element_variable->Variable.data_type = statement.Variable.data_type;
+    element_variable->Variable.mut = statement.Variable.mut;
+    element_variable->Variable.name = statement.Variable.name;
+    // ALSO INDENT IF IT WILL BE ADDED TODO
+    // new_element_variale->Variable.indent = statement.Variable.indent;
+
+    // if i find the variable in hash table, HashTableEntry returns pointer to the element which is
+    // struct
+
+    HashtableEntry *lookup_element = hashtable_get(
+        &self->hash_table, statement.Statement.left_side->VariableDefinition.name, NULL);
+    // variable was not found in hash table, so I insert my element_variable
+    if (lookup_element == NULL) {
+        // insert new variable to the HT
+        hashtable_insert(&self->hash_table, element_variable);
+
+    } // If the variable is in hash table chceck if it is in the same scope (indend must match)
+    else {
+        // if the indend of the variable is the same as in his occourance in HW, this means it was
+        // already in HT and therfore that is an error
+        // if (statement.Statement.left_side->VariableDefinition.indent ==
+        //    element_variable->Variable.indent) {
+        //    fprintf(stdout, "Multiple declaration of the same variable\n");
+        //    free_hashtable_entry(element_variable);
+
+        //    return 1;
+        //}
+
+        // if this variable has been found in HT but in different scope I should insert it
+        hashtable_insert(&self->hash_table, element_variable);
+    }
+    return 0;
+}
+
 // I output wether it was found and if so then i output the struct of attributes of that
 // specific variable
 /*int variable_handling(Parser *self, AstPart variable, HashtableEntry attributes) {
@@ -140,13 +185,12 @@ int analyze_ast(Parser *self, Ast *ast) {
 
                 return 1; // error in the body or directly in function definition/declaration
             }
-            // DBG(&self->hash_table);
 
             break;
         case Import:
             // strcmp returns 0 if both strings are the same
             // TODO fix it to ifj26.*, i leave it like this coz parser does not take it
-            if (strcmp(ast->parts[i].Import.name, "ifj26") != 0) {
+            if (strcmp(ast->parts[i].Import.name, "ifj26.*") != 0) {
                 fprintf(stderr, "Import string should be  ifj26.* \n");
 
                 return 1; // Import string should be "ifj26.*"
