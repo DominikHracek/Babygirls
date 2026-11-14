@@ -116,61 +116,85 @@ int function_call(AstPart call) {
             }*/
     return 0;
 }
-
-int statement_handling(Parser *self, AstPart statement) {
-    // Left side of the statemenet "var result = 1"
-
-    // I create instance of element in HT to use it for searching for or inserting information to
-    // the HT
-
+// function is type element in HT so it can be returned to Statement_handling for data compare
+HashtableEntry *variable_handling(Parser *self, AstPart statement) {
+    // left side of the statement is always VariableDefinition, Identifier or ..
+    //  I create instance of element in HT to use it for searching for or inserting information
+    //  to the HT
+    // if statement is just " 5 " then the left side is NULL, check it upfront
+    if (statement.Statement.left_side == NULL) {
+        return NULL;
+    }
     HashtableEntry *element_variable = malloc(sizeof(HashtableEntry));
     if (element_variable == NULL) {
         fprintf(stderr, "Error allocting new_element_variable\n");
         free_hashtable_entry(element_variable);
-        return 1; // malloc error
+        return NULL; // malloc error
     }
-    element_variable->Variable.data_type = statement.Variable.data_type;
-    element_variable->Variable.mut = statement.Variable.mut;
-    element_variable->Variable.name = statement.Variable.name;
-    // ALSO INDENT IF IT WILL BE ADDED TODO
-    // new_element_variale->Variable.indent = statement.Variable.indent;
+    StatementLeftSide left_side = *statement.Statement.left_side;
+    //  checking left side VariableDefinition
+    if (left_side.tag == StatementLeftSide_VariableDefinition) {
+        // filling up the element for following operations
+        //  I have to use helper function to convert data types
+        create_unknown_variable_data_type(
+            statement.Statement.left_side->VariableDefinition.data_type,
+            &element_variable->Variable.data_type);
+        element_variable->Variable.mut =
+            statement.Statement.left_side->VariableDefinition.mutability;
+        element_variable->Variable.name = statement.Statement.left_side->VariableDefinition.name;
+        // ALSO INDENT IF IT WILL BE ADDED TODO
+        // new_element_variale->Variable.indent =
+        // statement.Statement.left_side->VariableDefinition.indent;
 
-    // if i find the variable in hash table, HashTableEntry returns pointer to the element which is
-    // struct
+        // if I find the variable in hash table, HashTableEntry returns pointer to the element which
+        // is struct
+        HashtableEntry *lookup_element = hashtable_get(
+            &self->hash_table, statement.Statement.left_side->VariableDefinition.name, NULL);
+        // variable was not found in hash table, so I insert my element_variable
+        if (lookup_element == NULL) {
+            // insert new variable to the HT
+            hashtable_insert(&self->hash_table, element_variable);
+            // this should return pointer to the element in hash table that was just inserted and
+            // represents correctly handled VariableDefinition
+            return element_variable;
+        }
+        // If the variable is in hash table chceck if it is in the same scope (indend must match)
+        /*  else {
+             // if the indend of the variable is the same as in his occourance in HW, this means it
+             // was already in HT and therfore that is an error
+             if (statement.Statement.left_side->VariableDefinition.indent ==
+                 element_variable->Variable.indent) {
+                 fprintf(stdout, "Multiple declaration of the same variable\n");
+                 free_hashtable_entry();
+                 return NULL;
+             }
 
-    HashtableEntry *lookup_element = hashtable_get(
-        &self->hash_table, statement.Statement.left_side->VariableDefinition.name, NULL);
-    // variable was not found in hash table, so I insert my element_variable
-    if (lookup_element == NULL) {
-        // insert new variable to the HT
-        hashtable_insert(&self->hash_table, element_variable);
-
-    } // If the variable is in hash table chceck if it is in the same scope (indend must match)
+             // if this variable has been found in HT but in different scope I should insert it
+             hashtable_insert(&self->hash_table, element_variable);
+             return element_variable;
+         }*/
+    }
+    // checking left side Identifier
     else {
-        // if the indend of the variable is the same as in his occourance in HW, this means it was
-        // already in HT and therfore that is an error
-        // if (statement.Statement.left_side->VariableDefinition.indent ==
-        //    element_variable->Variable.indent) {
-        //    fprintf(stdout, "Multiple declaration of the same variable\n");
-        //    free_hashtable_entry(element_variable);
-
-        //    return 1;
-        //}
-
-        // if this variable has been found in HT but in different scope I should insert it
-        hashtable_insert(&self->hash_table, element_variable);
+        HashtableEntry *lookup_element =
+            hashtable_get(&self->hash_table, statement.Statement.left_side->Identifier.name, NULL);
+        // variable was not found in hash table, so I insert my element_variable
+        if (lookup_element == NULL) {
+            // throw error
+            fprintf(stdout, "Identifier %s is not defined in HT yet\n",
+                    statement.Statement.left_side->Identifier.name);
+            free_hashtable_entry(element_variable);
+            return NULL;
+        } else {
+            // if the identifier points to the variable (var) it can be overwritten
+            // if  the identifier points to the value (val) it can NOT be overwritten
+            // I only return pointer to the element in HT and the caller is supposed to ask for the
+            // data init and copare var and val directly
+            return element_variable;
+        }
     }
-    return 0;
+    return element_variable;
 }
-
-// I output wether it was found and if so then i output the struct of attributes of that
-// specific variable
-/*int variable_handling(Parser *self, AstPart variable, HashtableEntry attributes) {
-    // i find the variable based on its name, so if the name is not in HT then it's an error
-    // if () {
-    //    return 1; // variable was not found in the table of symbols (hash table)}
-    return 0;
-    }*/
 
 // Function which geos over vector of parsed elements and determines their tag
 int analyze_ast(Parser *self, Ast *ast) {
