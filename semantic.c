@@ -121,10 +121,7 @@ HashtableEntry *variable_handling(Parser *self, AstPart statement) {
     // left side of the statement is always VariableDefinition, Identifier or ..
     //  I create instance of element in HT to use it for searching for or inserting information
     //  to the HT
-    // if statement is just " 5 " then the left side is NULL, check it upfront
-    if (statement.Statement.left_side == NULL) {
-        return NULL;
-    }
+
     HashtableEntry *element_variable = malloc(sizeof(HashtableEntry));
     if (element_variable == NULL) {
         fprintf(stderr, "Error allocting new_element_variable\n");
@@ -221,26 +218,15 @@ int analyze_ast(Parser *self, Ast *ast) {
             }
             break;
         case Variable:
-            // if i can not find the variable in HT output 1, else output attributes
-            /*if ((self->ast.parts[i].Variable.name)) {
-                return 1;
-                } */
-            // variable:  if ("result" not in HT  and variable.definition = 1) => HT_insert
-            // "result"
-            //            if("result" in HT and variable.definition = 1 ) => forbidden shadowing
-            //            error redefinition
-            //           if("result" in HT and variable.definition = 0 )
-            //  statement : if()
-            /// if (right side variable.data_type == left side variable.data_type  ) proceed --
-            // if (if left side == NONe - i am last statement of this function, return me
-            // somehow) function : for i in body - if body.element[n-1] == im_last then check
-            // return types
-            //          elsif(body.element[n-1] != im_last) error
-
+            if (variable_handling(self, ast->parts[i]) == NULL) {
+                return 1; // left side has a problem
+            }
             break;
         case While:
             break;
         case Statement:
+            // when  I have None on my left side in case " 5 " then I just check "are you None" and
+            // if so i do not call variable handling i just skip it
             break;
         case Arithmetic:
             break;
