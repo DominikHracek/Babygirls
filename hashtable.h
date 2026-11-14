@@ -51,6 +51,7 @@ typedef struct {
             int mut;
             char *name;
             VariableDataType *data_type;
+            short indent;
         } Variable;
 
         struct {

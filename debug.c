@@ -502,6 +502,8 @@ void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent) {
         debug_option_variable_data_type(out, value->Variable.data_type,
                                         indent + 1);
         fputs(",\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "indent: %d,\n", (int)value->Variable.indent);
         pad(out, indent);
         fputc('}', out);
         break;
@@ -550,6 +552,8 @@ void debug_statement_left_side(FILE *out, const StatementLeftSide *value,
     switch (value->tag) {
     case StatementLeftSide_VariableDefinition:
         fputs("VariableDefinition {\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "indent: %d,\n", (int)value->VariableDefinition.indent);
         pad(out, indent + 1);
         fputs("name: ", out);
         debug_str(out, value->VariableDefinition.name, indent + 1);
@@ -679,6 +683,8 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
         break;
     case Variable:
         fputs("Variable {\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "indent: %d,\n", (int)value->Variable.indent);
         pad(out, indent + 1);
         fprintf(out, "mut: %s,\n", value->Variable.mut ? "true" : "false");
         pad(out, indent + 1);

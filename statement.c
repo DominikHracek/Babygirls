@@ -29,6 +29,7 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
         return 1;
     }
     (*left_side)->tag = StatementLeftSide_VariableDefinition;
+    (*left_side)->VariableDefinition.indent = self->indent;
     (*left_side)->VariableDefinition.name = strdup(name);
     if ((*left_side)->VariableDefinition.name == NULL) {
         free(*left_side);

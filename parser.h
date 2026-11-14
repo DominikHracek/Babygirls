@@ -148,6 +148,7 @@ typedef struct {
     StatementLeftSideTag tag;
     union {
         struct {
+            short indent;
             char *name;
             DataType *data_type;
             int mutability;
@@ -190,6 +191,7 @@ struct AstPart {
         } Import;
 
         struct {
+            short indent;
             int mut;
             char *name;
             VariableDataType *data_type;
