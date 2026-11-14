@@ -85,11 +85,20 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
                     }
                 }
                 FunctionCallArgument argument;
-                argument.name = NULL;
-                argument.data_type = arg;
-                if (function_call_arguments_push(&args, argument) != 0) {
-                    free_arithmetic_part(arg);
+                if (arg->tag == ArithmeticPart_Identifier) {
+                    argument.name = arg->Identifier.name;
+                    argument.data_type = NULL;
                     free(arg);
+                } else {
+                    argument.name = NULL;
+                    argument.data_type = arg;
+                }
+                if (function_call_arguments_push(&args, argument) != 0) {
+                    free(argument.name);
+                    if (argument.data_type != NULL) {
+                        free_arithmetic_part(argument.data_type);
+                        free(argument.data_type);
+                    }
                     free_function_call_arguments(&args);
                     free_token(&left_side_token);
                     return 1;
@@ -178,7 +187,7 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
             free_arithmetic_part(&left_side);
             return 1;
         }
-        if (precedence_from_operation(operation) > precedence) {
+        if (precedence_from_operation(operation) >= precedence) {
             break;
         }
         Token operation_token;

@@ -4,7 +4,6 @@
 #include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -23,28 +22,6 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
         return 1;
     }
     free_token(&equal);
-
-    HashtableEntry *entry = malloc(sizeof(HashtableEntry));
-    if (entry == NULL) {
-        free(data_type);
-        return 1;
-    }
-    entry->tag = HashtableEntry_Variable;
-    entry->Variable.mut = mutability;
-    entry->Variable.name = strdup(name);
-    if (entry->Variable.name == NULL) {
-        free(entry);
-        free(data_type);
-        return 1;
-    }
-    if (create_unknown_variable_data_type(data_type,
-                                          &entry->Variable.data_type) != 0) {
-        free(entry->Variable.name);
-        free(entry);
-        free(data_type);
-        return 1;
-    }
-    hashtable_insert(&self->hash_table, entry);
 
     *left_side = malloc(sizeof(StatementLeftSide));
     if (*left_side == NULL) {

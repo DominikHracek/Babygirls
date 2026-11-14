@@ -834,23 +834,30 @@ int parse_import(Parser *self, AstPart *ast_part) {
         return 1;
     }
 
-    int is_error = 0;
     Token next;
-    if (next_token(self, &next) == 0) {
-        if (next.type == T_EOF || next.type != T_DOT) {
-            is_error = 1;
-        } else {
-            Token asterisk;
-            if (next_token(self, &asterisk) == 0) {
-                if (asterisk.type == T_EOF || asterisk.type != T_MULTIPLY) {
-                    is_error = 1;
-                }
-                free_token(&asterisk);
-            }
-        }
-        free_token(&next);
+    if (next_token(self, &next) != 0) {
+        free(name);
+        return 1;
     }
-    if (is_error) {
+    if (next.type == T_DOT) {
+        free_token(&next);
+        Token asterisk;
+        if (expect_token(self, T_MULTIPLY, &asterisk) != 0) {
+            free(name);
+            return 1;
+        }
+        free_token(&asterisk);
+        char *glob_name = realloc(name, strlen(name) + 3);
+        if (glob_name == NULL) {
+            free(name);
+            return 1;
+        }
+        strcat(glob_name, ".*");
+        name = glob_name;
+    } else if (next.type == T_EOF || next.type == T_LF) {
+        free_token(&next);
+    } else {
+        free_token(&next);
         free(name);
         return 1;
     }
