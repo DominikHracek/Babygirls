@@ -164,16 +164,8 @@ typedef enum {
     Function,
     Import,
     Variable,
-    Greater,
-    Int,
-    Double,
-    String,
-    Unit,
     If,
     While,
-    Less,
-    GreaterEqual,
-    LessEqual,
     Statement,
     Arithmetic,
 } AstPartTag;
@@ -196,18 +188,6 @@ struct AstPart {
             char *name;
             VariableDataType *data_type;
         } Variable;
-
-        struct {
-            int value;
-        } Int;
-
-        struct {
-            float value;
-        } Double;
-
-        struct {
-            char *value;
-        } String;
 
         struct {
             AstPart *condition;

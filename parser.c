@@ -307,17 +307,6 @@ void free_ast_part(AstPart *ast_part) {
             free_variable_data_type(ast_part->Variable.data_type);
         }
         break;
-    case Greater:
-    case Int:
-    case Double:
-    case Less:
-    case GreaterEqual:
-    case LessEqual:
-    case Unit:
-        break;
-    case String:
-        free(ast_part->String.value);
-        break;
     case If:
         free_ast_part(ast_part->If.condition);
         free(ast_part->If.condition);
@@ -746,8 +735,10 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             return 1;
         }
     case T_DOUBLE:
-        ast_part->tag = Double;
-        ast_part->Double.value = strtof(next->value, NULL);
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_Double;
+        ast_part->Statement.right_side.Double.value = strtof(next->value, NULL);
         return 0;
     case T_IDENTIFIER: {
         int status = parse_statement(self, next->value, NULL, ast_part);
@@ -757,25 +748,18 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
         return 0;
     }
     case T_INTEGER:
-        ast_part->tag = Int;
-        ast_part->Int.value = (int)strtol(next->value, NULL, 10);
-        return 0;
-    case T_GREATER:
-        ast_part->tag = Greater;
-        return 0;
-    case T_GREATER_EQUAL:
-        ast_part->tag = GreaterEqual;
-        return 0;
-    case T_LESS:
-        ast_part->tag = Less;
-        return 0;
-    case T_LESS_EQUAL:
-        ast_part->tag = LessEqual;
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_Int;
+        ast_part->Statement.right_side.Int.value =
+            (int)strtol(next->value, NULL, 10);
         return 0;
     case T_STRING:
-        ast_part->tag = String;
-        ast_part->String.value = strdup(next->value);
-        if (ast_part->String.value == NULL) {
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_String;
+        ast_part->Statement.right_side.String.value = strdup(next->value);
+        if (ast_part->Statement.right_side.String.value == NULL) {
             return 1;
         }
         return 0;
@@ -785,7 +769,9 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             Token close_paren;
             next_token(self, &close_paren);
             free_token(&close_paren);
-            ast_part->tag = Unit;
+            ast_part->tag = Statement;
+            ast_part->Statement.left_side = NULL;
+            ast_part->Statement.right_side.tag = ArithmeticPart_Unit;
             return 0;
         }
         return 1;

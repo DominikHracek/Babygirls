@@ -708,22 +708,6 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
         pad(out, indent);
         fputc('}', out);
         break;
-    case Greater:
-        fputs("Greater", out);
-        break;
-    case Int: {
-        int number = value->Int.value;
-        debug_single(out, "Int", indent, inner_int, &number);
-        break;
-    }
-    case Double: {
-        float number = value->Double.value;
-        debug_single(out, "Double", indent, inner_f32, &number);
-        break;
-    }
-    case String:
-        debug_single(out, "String", indent, inner_str, value->String.value);
-        break;
     case If:
         fputs("If {\n", out);
         pad(out, indent + 1);
@@ -749,18 +733,6 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
         fputs(",\n", out);
         pad(out, indent);
         fputc('}', out);
-        break;
-    case Less:
-        fputs("Less", out);
-        break;
-    case GreaterEqual:
-        fputs("GreaterEqual", out);
-        break;
-    case LessEqual:
-        fputs("LessEqual", out);
-        break;
-    case Unit:
-        fputs("Unit", out);
         break;
     case Statement:
         fputs("Statement {\n", out);
