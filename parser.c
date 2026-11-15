@@ -4,7 +4,6 @@
 #include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -252,12 +251,29 @@ int data_type_from_token(const Token *token, DataType *data_type) {
     }
 }
 
-int function_arguments_push(FunctionArguments *self,
-                            FunctionArgument argument) {
+int function_signature_arguments_push(FunctionSignatureArguments *self,
+                                      FunctionSignatureArgument argument) {
     if (self->length >= self->capacity) {
         int new_capacity = self->capacity == 0 ? 8 : self->capacity * 2;
-        FunctionArgument *new_items =
-            realloc(self->items, new_capacity * sizeof(FunctionArgument));
+        FunctionSignatureArgument *new_items = realloc(
+            self->items, new_capacity * sizeof(FunctionSignatureArgument));
+        if (new_items == NULL) {
+            return 1;
+        }
+        self->items = new_items;
+        self->capacity = new_capacity;
+    }
+    self->items[self->length] = argument;
+    self->length += 1;
+    return 0;
+}
+
+int function_call_arguments_push(FunctionCallArguments *self,
+                                 FunctionCallArgument argument) {
+    if (self->length >= self->capacity) {
+        int new_capacity = self->capacity == 0 ? 8 : self->capacity * 2;
+        FunctionCallArgument *new_items =
+            realloc(self->items, new_capacity * sizeof(FunctionCallArgument));
         if (new_items == NULL) {
             return 1;
         }
@@ -288,7 +304,7 @@ void free_ast_part(AstPart *ast_part) {
     case Variable:
         free(ast_part->Variable.name);
         if (ast_part->Variable.data_type != NULL) {
-            free_variable_value(ast_part->Variable.data_type);
+            free_variable_data_type(ast_part->Variable.data_type);
         }
         break;
     case Greater:
@@ -314,7 +330,7 @@ void free_ast_part(AstPart *ast_part) {
         break;
     case Statement:
         if (ast_part->Statement.left_side != NULL) {
-            free_hashtable_entry(ast_part->Statement.left_side);
+            free_statement_left_side(ast_part->Statement.left_side);
         }
         free_arithmetic_part(&ast_part->Statement.right_side);
         break;
@@ -341,11 +357,10 @@ void free_arithmetic_part(ArithmeticPart *arithmetic_part) {
         break;
     case ArithmeticPart_Identifier:
         free(arithmetic_part->Identifier.name);
-        free(arithmetic_part->Identifier.data_type);
         break;
     case ArithmeticPart_FunctionCall:
         free(arithmetic_part->FunctionCall.name);
-        free_function_arguments(&arithmetic_part->FunctionCall.arguments);
+        free_function_call_arguments(&arithmetic_part->FunctionCall.arguments);
         break;
     }
 }
@@ -356,230 +371,62 @@ void free_data_type_with_value(DataTypeWithValue *data_type) {
     }
 }
 
-int create_unknown_variable_value(DataType *data_type,
-                                  VariableValue **variable_value) {
+int create_unknown_variable_data_type(DataType *data_type,
+                                      VariableDataType **variable_data_type) {
     if (data_type == NULL) {
-        *variable_value = NULL;
+        *variable_data_type = NULL;
         return 0;
     }
-    *variable_value = malloc(sizeof(VariableValue));
-    if (*variable_value == NULL) {
+    *variable_data_type = malloc(sizeof(VariableDataType));
+    if (*variable_data_type == NULL) {
         return 1;
     }
-    (*variable_value)->tag = Unknown;
-    (*variable_value)->Unknown = *data_type;
+    (*variable_data_type)->tag = Unknown;
+    (*variable_data_type)->Unknown = *data_type;
     return 0;
 }
 
-int copy_data_type_with_value(DataTypeWithValue *value,
-                              DataTypeWithValue *copy) {
-    *copy = *value;
-    if (value->tag == DataTypeWithValue_String) {
-        copy->String.value = strdup(value->String.value);
-        if (copy->String.value == NULL) {
-            return 1;
-        }
+void free_variable_data_type(VariableDataType *variable_data_type) {
+    if (variable_data_type->tag == Known) {
+        free_data_type_with_value(&variable_data_type->Known);
     }
-    return 0;
+    free(variable_data_type);
 }
 
-int copy_variable_value(VariableValue *value, VariableValue **copy) {
-    if (value == NULL) {
-        *copy = NULL;
-        return 0;
+void free_function_signature_arguments(FunctionSignatureArguments *arguments) {
+    for (int i = 0; i < arguments->length; i++) {
+        free(arguments->items[i].name);
+        free(arguments->items[i].data_type);
     }
-    *copy = malloc(sizeof(VariableValue));
-    if (*copy == NULL) {
-        return 1;
-    }
-    (*copy)->tag = value->tag;
-    if (value->tag == Known) {
-        if (copy_data_type_with_value(&value->Known, &(*copy)->Known) != 0) {
-            free(*copy);
-            *copy = NULL;
-            return 1;
-        }
-    } else {
-        (*copy)->Unknown = value->Unknown;
-    }
-    return 0;
+    free(arguments->items);
 }
 
-void free_variable_value(VariableValue *variable_value) {
-    if (variable_value->tag == Known) {
-        free_data_type_with_value(&variable_value->Known);
-    }
-    free(variable_value);
-}
-
-void free_function_arguments(FunctionArguments *arguments) {
+void free_function_call_arguments(FunctionCallArguments *arguments) {
     for (int i = 0; i < arguments->length; i++) {
         free(arguments->items[i].name);
         if (arguments->items[i].data_type != NULL) {
-            free_function_argument_data_type(arguments->items[i].data_type);
+            free_arithmetic_part(arguments->items[i].data_type);
+            free(arguments->items[i].data_type);
         }
     }
     free(arguments->items);
 }
 
-int copy_arithmetic_part(ArithmeticPart *arithmetic_part,
-                         ArithmeticPart *copy) {
-    copy->tag = arithmetic_part->tag;
-    switch (arithmetic_part->tag) {
-    case ArithmeticPart_Operation:
-        copy->Operation.operation = arithmetic_part->Operation.operation;
-        copy->Operation.left_side = malloc(sizeof(ArithmeticPart));
-        if (copy->Operation.left_side == NULL) {
-            return 1;
-        }
-        if (copy_arithmetic_part(arithmetic_part->Operation.left_side,
-                                 copy->Operation.left_side) != 0) {
-            free(copy->Operation.left_side);
-            return 1;
-        }
-        copy->Operation.right_side = malloc(sizeof(ArithmeticPart));
-        if (copy->Operation.right_side == NULL) {
-            free_arithmetic_part(copy->Operation.left_side);
-            free(copy->Operation.left_side);
-            return 1;
-        }
-        if (copy_arithmetic_part(arithmetic_part->Operation.right_side,
-                                 copy->Operation.right_side) != 0) {
-            free(copy->Operation.right_side);
-            free_arithmetic_part(copy->Operation.left_side);
-            free(copy->Operation.left_side);
-            return 1;
-        }
-        return 0;
-    case ArithmeticPart_Int:
-        copy->Int.value = arithmetic_part->Int.value;
-        return 0;
-    case ArithmeticPart_Double:
-        copy->Double.value = arithmetic_part->Double.value;
-        return 0;
-    case ArithmeticPart_String:
-        copy->String.value = strdup(arithmetic_part->String.value);
-        if (copy->String.value == NULL) {
-            return 1;
-        }
-        return 0;
-    case ArithmeticPart_Identifier:
-        copy->Identifier.name = strdup(arithmetic_part->Identifier.name);
-        if (copy->Identifier.name == NULL) {
-            return 1;
-        }
-        copy->Identifier.data_type = NULL;
-        if (arithmetic_part->Identifier.data_type != NULL) {
-            copy->Identifier.data_type = malloc(sizeof(DataType));
-            if (copy->Identifier.data_type == NULL) {
-                free(copy->Identifier.name);
-                return 1;
-            }
-            *copy->Identifier.data_type =
-                *arithmetic_part->Identifier.data_type;
-        }
-        return 0;
-    case ArithmeticPart_FunctionCall:
-        copy->FunctionCall.name = strdup(arithmetic_part->FunctionCall.name);
-        if (copy->FunctionCall.name == NULL) {
-            return 1;
-        }
-        if (copy_function_arguments(&arithmetic_part->FunctionCall.arguments,
-                                    &copy->FunctionCall.arguments) != 0) {
-            free(copy->FunctionCall.name);
-            return 1;
-        }
-        return 0;
-    case ArithmeticPart_Unit:
-        return 0;
-    }
-    return 0;
-}
-
-int create_function_argument_variable_value(
-    VariableValue *variable_value,
-    FunctionArgumentDataType **function_argument_data_type) {
-    *function_argument_data_type = malloc(sizeof(FunctionArgumentDataType));
-    if (*function_argument_data_type == NULL) {
-        return 1;
-    }
-    (*function_argument_data_type)->tag =
-        FunctionArgumentDataType_VariableValue;
-    (*function_argument_data_type)->VariableValue = variable_value;
-    return 0;
-}
-
-int create_function_argument_arithmetic_part(
-    ArithmeticPart *arithmetic_part,
-    FunctionArgumentDataType **function_argument_data_type) {
-    *function_argument_data_type = malloc(sizeof(FunctionArgumentDataType));
-    if (*function_argument_data_type == NULL) {
-        return 1;
-    }
-    (*function_argument_data_type)->tag =
-        FunctionArgumentDataType_ArithmeticPart;
-    (*function_argument_data_type)->ArithmeticPart = arithmetic_part;
-    return 0;
-}
-
-void free_function_argument_data_type(
-    FunctionArgumentDataType *function_argument_data_type) {
-    switch (function_argument_data_type->tag) {
-    case FunctionArgumentDataType_VariableValue:
-        free_variable_value(function_argument_data_type->VariableValue);
+void free_statement_left_side(StatementLeftSide *left_side) {
+    switch (left_side->tag) {
+    case StatementLeftSide_VariableDefinition:
+        free(left_side->VariableDefinition.name);
+        free(left_side->VariableDefinition.data_type);
         break;
-    case FunctionArgumentDataType_ArithmeticPart:
-        free_arithmetic_part(function_argument_data_type->ArithmeticPart);
-        free(function_argument_data_type->ArithmeticPart);
+    case StatementLeftSide_Identifier:
+        free(left_side->Identifier.name);
         break;
     }
-    free(function_argument_data_type);
+    free(left_side);
 }
 
-int copy_function_argument_data_type(
-    FunctionArgumentDataType *function_argument_data_type,
-    FunctionArgumentDataType **copy) {
-    if (function_argument_data_type == NULL) {
-        *copy = NULL;
-        return 0;
-    }
-    switch (function_argument_data_type->tag) {
-    case FunctionArgumentDataType_VariableValue: {
-        VariableValue *variable_value;
-        if (copy_variable_value(function_argument_data_type->VariableValue,
-                                &variable_value) != 0) {
-            return 1;
-        }
-        if (create_function_argument_variable_value(variable_value, copy) !=
-            0) {
-            free_variable_value(variable_value);
-            return 1;
-        }
-        return 0;
-    }
-    case FunctionArgumentDataType_ArithmeticPart: {
-        ArithmeticPart *arithmetic_part = malloc(sizeof(ArithmeticPart));
-        if (arithmetic_part == NULL) {
-            return 1;
-        }
-        if (copy_arithmetic_part(function_argument_data_type->ArithmeticPart,
-                                 arithmetic_part) != 0) {
-            free(arithmetic_part);
-            return 1;
-        }
-        if (create_function_argument_arithmetic_part(arithmetic_part, copy) !=
-            0) {
-            free_arithmetic_part(arithmetic_part);
-            free(arithmetic_part);
-            return 1;
-        }
-        return 0;
-    }
-    }
-    return 0;
-}
-
-int copy_function_argument(FunctionArgument *argument, FunctionArgument *copy) {
+int copy_function_signature_argument(FunctionSignatureArgument *argument,
+                                     FunctionSignatureArgument *copy) {
     copy->name = NULL;
     if (argument->name != NULL) {
         copy->name = strdup(argument->name);
@@ -587,31 +434,34 @@ int copy_function_argument(FunctionArgument *argument, FunctionArgument *copy) {
             return 1;
         }
     }
-    if (copy_function_argument_data_type(argument->data_type,
-                                         &copy->data_type) != 0) {
-        free(copy->name);
-        return 1;
+    copy->data_type = NULL;
+    if (argument->data_type != NULL) {
+        copy->data_type = malloc(sizeof(DataType));
+        if (copy->data_type == NULL) {
+            free(copy->name);
+            return 1;
+        }
+        *copy->data_type = *argument->data_type;
     }
     return 0;
 }
 
-int copy_function_arguments(FunctionArguments *arguments,
-                            FunctionArguments *copy) {
+int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
+                                      FunctionSignatureArguments *copy) {
     copy->items = NULL;
     copy->length = 0;
     copy->capacity = 0;
     for (int i = 0; i < arguments->length; i++) {
-        FunctionArgument argument;
-        if (copy_function_argument(&arguments->items[i], &argument) != 0) {
-            free_function_arguments(copy);
+        FunctionSignatureArgument argument;
+        if (copy_function_signature_argument(&arguments->items[i], &argument) !=
+            0) {
+            free_function_signature_arguments(copy);
             return 1;
         }
-        if (function_arguments_push(copy, argument) != 0) {
+        if (function_signature_arguments_push(copy, argument) != 0) {
             free(argument.name);
-            if (argument.data_type != NULL) {
-                free_function_argument_data_type(argument.data_type);
-            }
-            free_function_arguments(copy);
+            free(argument.data_type);
+            free_function_signature_arguments(copy);
             return 1;
         }
     }
@@ -620,7 +470,7 @@ int copy_function_arguments(FunctionArguments *arguments,
 
 void free_function_signature(FunctionSignature *signature) {
     free(signature->name);
-    free_function_arguments(&signature->args);
+    free_function_signature_arguments(&signature->args);
 }
 
 int expect_token(Parser *self, tType type, Token *token) {
@@ -745,7 +595,6 @@ int arithmetic_part_from_token(Parser *self, Token *token,
         }
         arithmetic_part->tag = ArithmeticPart_Identifier;
         arithmetic_part->Identifier.name = name;
-        arithmetic_part->Identifier.data_type = NULL;
         return 0;
     }
     case T_INTEGER:
@@ -764,14 +613,15 @@ int hashtable_entry_from_function_signature(FunctionSignature *signature,
         return 1;
     }
     (*entry)->tag = HashtableEntry_FunctionSignature;
+    (*entry)->FunctionSignature.is_main = signature->is_main;
     (*entry)->FunctionSignature.name = strdup(signature->name);
     if ((*entry)->FunctionSignature.name == NULL) {
         free(*entry);
         *entry = NULL;
         return 1;
     }
-    if (copy_function_arguments(&signature->args,
-                                &(*entry)->FunctionSignature.arguments) != 0) {
+    if (copy_function_signature_arguments(
+            &signature->args, &(*entry)->FunctionSignature.arguments) != 0) {
         free((*entry)->FunctionSignature.name);
         free(*entry);
         *entry = NULL;
@@ -816,6 +666,8 @@ int parse(Parser *self) {
     }
     return 0;
 }
+
+static int is_line_end(Token *token) { return token->type == T_LF; }
 
 int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
     switch (next->type) {
@@ -879,9 +731,17 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
                 return 1;
             }
             return 0;
-        case KW_return:
-            fprintf(stderr, "TODO: return\n");
-            return 1;
+        case KW_return: {
+            ArithmeticPart right_side;
+            if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE,
+                                  is_line_end, &right_side) != 0) {
+                return 1;
+            }
+            ast_part->tag = Statement;
+            ast_part->Statement.left_side = NULL;
+            ast_part->Statement.right_side = right_side;
+            return 0;
+        }
         default:
             return 1;
         }
@@ -928,14 +788,8 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             ast_part->tag = Unit;
             return 0;
         }
-        fprintf(stderr, "TODO: parentheses\n");
         return 1;
     }
-    case T_RIGHT_PAREN:
-    case T_MINUS:
-    case T_PLUS:
-        fprintf(stderr, "TODO: operators at the start of a statement\n");
-        return 1;
     case T_AT: {
         self->main_found += 1;
 
@@ -980,23 +834,30 @@ int parse_import(Parser *self, AstPart *ast_part) {
         return 1;
     }
 
-    int is_error = 0;
     Token next;
-    if (next_token(self, &next) == 0) {
-        if (next.type == T_EOF || next.type != T_DOT) {
-            is_error = 1;
-        } else {
-            Token asterisk;
-            if (next_token(self, &asterisk) == 0) {
-                if (asterisk.type == T_EOF || asterisk.type != T_MULTIPLY) {
-                    is_error = 1;
-                }
-                free_token(&asterisk);
-            }
-        }
-        free_token(&next);
+    if (next_token(self, &next) != 0) {
+        free(name);
+        return 1;
     }
-    if (is_error) {
+    if (next.type == T_DOT) {
+        free_token(&next);
+        Token asterisk;
+        if (expect_token(self, T_MULTIPLY, &asterisk) != 0) {
+            free(name);
+            return 1;
+        }
+        free_token(&asterisk);
+        char *glob_name = realloc(name, strlen(name) + 3);
+        if (glob_name == NULL) {
+            free(name);
+            return 1;
+        }
+        strcat(glob_name, ".*");
+        name = glob_name;
+    } else if (next.type == T_EOF || next.type == T_LF) {
+        free_token(&next);
+    } else {
+        free_token(&next);
         free(name);
         return 1;
     }

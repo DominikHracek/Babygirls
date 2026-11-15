@@ -32,7 +32,7 @@ typedef struct {
     // declared anywhere except indent 0
     short indent;
     char *name;
-    FunctionArguments args;
+    FunctionSignatureArguments args;
     DataType return_type;
 } FunctionSignature;
 
@@ -63,10 +63,10 @@ typedef struct {
 typedef enum {
     Known,
     Unknown,
-} VariableValueTag;
+} VariableDataTypeTag;
 
-struct VariableValue {
-    VariableValueTag tag;
+struct VariableDataType {
+    VariableDataTypeTag tag;
     union {
         DataTypeWithValue Known;
         DataType Unknown;
@@ -126,10 +126,6 @@ struct ArithmeticPart {
 
         struct {
             char *name;
-            // TODO: can this be unknown? It doesn't make sense for it to not
-            // be known, maybe unless to be inferred, check if can be changed to
-            // `DataType`
-            DataType *data_type;
         } Identifier;
 
         // BUG: probably remove as this can be expressed with the Identifier
@@ -138,10 +134,31 @@ struct ArithmeticPart {
         // the Identifier enum variant above
         struct {
             char *name;
-            FunctionArguments arguments;
+            FunctionCallArguments arguments;
         } FunctionCall;
     };
 };
+
+typedef enum {
+    StatementLeftSide_VariableDefinition,
+    StatementLeftSide_Identifier,
+} StatementLeftSideTag;
+
+typedef struct {
+    StatementLeftSideTag tag;
+    union {
+        struct {
+            short indent;
+            char *name;
+            DataType *data_type;
+            int mutability;
+        } VariableDefinition;
+
+        struct {
+            char *name;
+        } Identifier;
+    };
+} StatementLeftSide;
 
 typedef enum {
     Function,
@@ -174,10 +191,10 @@ struct AstPart {
         } Import;
 
         struct {
+            short indent;
             int mut;
             char *name;
-            VariableValue *data_type;
-            short indent;
+            VariableDataType *data_type;
         } Variable;
 
         struct {
@@ -204,7 +221,7 @@ struct AstPart {
 
         struct {
             // PERF: change to `&` later
-            HashtableEntry *left_side;
+            StatementLeftSide *left_side;
             ArithmeticPart right_side;
         } Statement;
 
@@ -234,7 +251,11 @@ short precedence_from_operation(Operation operation);
 
 int data_type_from_token(const Token *token, DataType *data_type);
 
-int function_arguments_push(FunctionArguments *self, FunctionArgument argument);
+int function_signature_arguments_push(FunctionSignatureArguments *self,
+                                      FunctionSignatureArgument argument);
+
+int function_call_arguments_push(FunctionCallArguments *self,
+                                 FunctionCallArgument argument);
 
 void free_ast_vec(Ast *ast);
 
@@ -242,25 +263,17 @@ void free_ast_part(AstPart *ast_part);
 
 void free_arithmetic_part(ArithmeticPart *arithmetic_part);
 
-void free_function_arguments(FunctionArguments *arguments);
+void free_function_signature_arguments(FunctionSignatureArguments *arguments);
 
-int create_function_argument_variable_value(
-    VariableValue *variable_value,
-    FunctionArgumentDataType **function_argument_data_type);
+void free_function_call_arguments(FunctionCallArguments *arguments);
 
-int create_function_argument_arithmetic_part(
-    ArithmeticPart *arithmetic_part,
-    FunctionArgumentDataType **function_argument_data_type);
+void free_statement_left_side(StatementLeftSide *left_side);
 
-void free_function_argument_data_type(
-    FunctionArgumentDataType *function_argument_data_type);
+int copy_function_signature_argument(FunctionSignatureArgument *argument,
+                                     FunctionSignatureArgument *copy);
 
-int copy_arithmetic_part(ArithmeticPart *arithmetic_part, ArithmeticPart *copy);
-
-int copy_function_argument(FunctionArgument *argument, FunctionArgument *copy);
-
-int copy_function_arguments(FunctionArguments *arguments,
-                            FunctionArguments *copy);
+int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
+                                      FunctionSignatureArguments *copy);
 
 void free_function_signature(FunctionSignature *signature);
 
@@ -293,17 +306,12 @@ int read_data_type(Parser *self, DataType **data_type);
 int data_type_with_value_from_token(Parser *self, const Token *token,
                                     DataTypeWithValue *data_type);
 
-int copy_data_type_with_value(DataTypeWithValue *value,
-                              DataTypeWithValue *copy);
-
 void free_data_type_with_value(DataTypeWithValue *data_type);
 
-int create_unknown_variable_value(DataType *data_type,
-                                  VariableValue **variable_value);
+int create_unknown_variable_data_type(DataType *data_type,
+                                      VariableDataType **variable_data_type);
 
-int copy_variable_value(VariableValue *value, VariableValue **copy);
-
-void free_variable_value(VariableValue *variable_value);
+void free_variable_data_type(VariableDataType *variable_data_type);
 
 int arithmetic_part_from_token(Parser *self, Token *token,
                                ArithmeticPart *arithmetic_part);

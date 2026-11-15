@@ -15,13 +15,19 @@ void debug_token(FILE *out, const Token *value, int indent);
 void debug_data_type(FILE *out, const DataType *value, int indent);
 void debug_data_type_with_value(FILE *out, const DataTypeWithValue *value,
                                 int indent);
-void debug_variable_value(FILE *out, const VariableValue *value, int indent);
-void debug_function_argument(FILE *out, const FunctionArgument *value,
-                             int indent);
+void debug_variable_data_type(FILE *out, const VariableDataType *value,
+                              int indent);
+void debug_function_signature_argument(FILE *out,
+                                       const FunctionSignatureArgument *value,
+                                       int indent);
+void debug_function_call_argument(FILE *out, const FunctionCallArgument *value,
+                                  int indent);
 void debug_function_signature(FILE *out, const FunctionSignature *value,
                               int indent);
 void debug_operation(FILE *out, const Operation *value, int indent);
 void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent);
+void debug_statement_left_side(FILE *out, const StatementLeftSide *value,
+                               int indent);
 void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent);
 void debug_ast_part(FILE *out, const AstPart *value, int indent);
 void debug_ast_parts(FILE *out, const Ast *value, int indent);
@@ -44,10 +50,15 @@ void debug_ast(FILE *out, const Ast *value, int indent);
             const DataType *: debug_data_type,                                 \
             DataTypeWithValue *: debug_data_type_with_value,                   \
             const DataTypeWithValue *: debug_data_type_with_value,             \
-            VariableValue *: debug_variable_value,                             \
-            const VariableValue *: debug_variable_value,                       \
-            FunctionArgument *: debug_function_argument,                       \
-            const FunctionArgument *: debug_function_argument,                 \
+            VariableDataType *: debug_variable_data_type,                      \
+            const VariableDataType *: debug_variable_data_type,                \
+            FunctionSignatureArgument *: debug_function_signature_argument,    \
+            const FunctionSignatureArgument                                    \
+                *: debug_function_signature_argument,                          \
+            FunctionCallArgument *: debug_function_call_argument,              \
+            const FunctionCallArgument *: debug_function_call_argument,        \
+            StatementLeftSide *: debug_statement_left_side,                    \
+            const StatementLeftSide *: debug_statement_left_side,              \
             FunctionSignature *: debug_function_signature,                     \
             const FunctionSignature *: debug_function_signature,               \
             Operation *: debug_operation,                                      \

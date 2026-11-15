@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct VariableValue VariableValue;
+typedef struct VariableDataType VariableDataType;
 
 typedef struct ArithmeticPart ArithmeticPart;
 
@@ -16,29 +16,27 @@ typedef enum {
     DataType_Unit,
 } DataType;
 
-typedef enum {
-    FunctionArgumentDataType_VariableValue,
-    FunctionArgumentDataType_ArithmeticPart,
-} FunctionArgumentDataTypeTag;
+typedef struct {
+    char *name;
+    DataType *data_type;
+} FunctionSignatureArgument;
 
 typedef struct {
-    FunctionArgumentDataTypeTag tag;
-    union {
-        VariableValue *VariableValue;
-        ArithmeticPart *ArithmeticPart;
-    };
-} FunctionArgumentDataType;
+    FunctionSignatureArgument *items;
+    int length;
+    int capacity;
+} FunctionSignatureArguments;
 
 typedef struct {
     char *name;
-    FunctionArgumentDataType *data_type;
-} FunctionArgument;
+    ArithmeticPart *data_type;
+} FunctionCallArgument;
 
 typedef struct {
-    FunctionArgument *items;
+    FunctionCallArgument *items;
     int length;
     int capacity;
-} FunctionArguments;
+} FunctionCallArguments;
 
 typedef enum {
     HashtableEntry_Variable,
@@ -52,13 +50,14 @@ typedef struct {
         struct {
             int mut;
             char *name;
-            VariableValue *data_type;
+            VariableDataType *data_type;
             short indent;
         } Variable;
 
         struct {
+            int is_main;
             char *name;
-            FunctionArguments arguments;
+            FunctionSignatureArguments arguments;
             DataType return_type;
             // NOTE: is this needed? can it be a different indentation level
             // than 0?
@@ -67,7 +66,7 @@ typedef struct {
 
         struct {
             char *name;
-            FunctionArguments arguments;
+            FunctionCallArguments arguments;
         } FunctionCall;
     };
 } HashtableEntry;

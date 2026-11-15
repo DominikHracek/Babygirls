@@ -162,7 +162,8 @@ void debug_data_type_with_value(FILE *out, const DataTypeWithValue *value,
     }
 }
 
-void debug_variable_value(FILE *out, const VariableValue *value, int indent) {
+void debug_variable_data_type(FILE *out, const VariableDataType *value,
+                              int indent) {
     if (value == NULL) {
         fputs("None", out);
         return;
@@ -324,17 +325,18 @@ void debug_token(FILE *out, const Token *value, int indent) {
     }
 }
 
-static void inner_variable_value(FILE *out, const void *value, int indent) {
-    debug_variable_value(out, (const VariableValue *)value, indent);
+static void inner_variable_data_type(FILE *out, const void *value, int indent) {
+    debug_variable_data_type(out, (const VariableDataType *)value, indent);
 }
 
-static void debug_option_variable_value(FILE *out, const VariableValue *value,
-                                        int indent) {
+static void debug_option_variable_data_type(FILE *out,
+                                            const VariableDataType *value,
+                                            int indent) {
     if (value == NULL) {
         fputs("None", out);
         return;
     }
-    debug_single(out, "Some", indent, inner_variable_value, value);
+    debug_single(out, "Some", indent, inner_variable_data_type, value);
 }
 
 static void debug_option_string(FILE *out, const char *value, int indent) {
@@ -347,29 +349,25 @@ static void debug_option_string(FILE *out, const char *value, int indent) {
 
 static void inner_arithmetic_part(FILE *out, const void *value, int indent);
 
-static void debug_function_argument_data_type(
-    FILE *out, const FunctionArgumentDataType *value, int indent) {
-    switch (value->tag) {
-    case FunctionArgumentDataType_VariableValue:
-        debug_single(out, "VariableValue", indent, inner_variable_value,
-                     value->VariableValue);
-        break;
-    case FunctionArgumentDataType_ArithmeticPart:
-        debug_single(out, "ArithmeticPart", indent, inner_arithmetic_part,
-                     value->ArithmeticPart);
-        break;
-    }
+void debug_function_signature_argument(FILE *out,
+                                       const FunctionSignatureArgument *value,
+                                       int indent) {
+    fputs("FunctionSignatureArgument {\n", out);
+    pad(out, indent + 1);
+    fputs("name: ", out);
+    debug_option_string(out, value->name, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent + 1);
+    fputs("data_type: ", out);
+    debug_option_data_type(out, value->data_type, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent);
+    fputc('}', out);
 }
 
-static void inner_function_argument_data_type(FILE *out, const void *value,
-                                              int indent) {
-    debug_function_argument_data_type(
-        out, (const FunctionArgumentDataType *)value, indent);
-}
-
-void debug_function_argument(FILE *out, const FunctionArgument *value,
-                             int indent) {
-    fputs("FunctionArgument {\n", out);
+void debug_function_call_argument(FILE *out, const FunctionCallArgument *value,
+                                  int indent) {
+    fputs("FunctionCallArgument {\n", out);
     pad(out, indent + 1);
     fputs("name: ", out);
     debug_option_string(out, value->name, indent + 1);
@@ -379,7 +377,7 @@ void debug_function_argument(FILE *out, const FunctionArgument *value,
     if (value->data_type == NULL) {
         fputs("None", out);
     } else {
-        debug_single(out, "Some", indent + 1, inner_function_argument_data_type,
+        debug_single(out, "Some", indent + 1, inner_arithmetic_part,
                      value->data_type);
     }
     fputs(",\n", out);
@@ -387,8 +385,8 @@ void debug_function_argument(FILE *out, const FunctionArgument *value,
     fputc('}', out);
 }
 
-static void debug_function_arguments(FILE *out, const FunctionArguments *value,
-                                     int indent) {
+static void debug_function_signature_arguments(
+    FILE *out, const FunctionSignatureArguments *value, int indent) {
     if (value->length == 0) {
         fputs("[]", out);
         return;
@@ -396,7 +394,24 @@ static void debug_function_arguments(FILE *out, const FunctionArguments *value,
     fputs("[\n", out);
     for (int i = 0; i < value->length; i++) {
         pad(out, indent + 1);
-        debug_function_argument(out, &value->items[i], indent + 1);
+        debug_function_signature_argument(out, &value->items[i], indent + 1);
+        fputs(",\n", out);
+    }
+    pad(out, indent);
+    fputc(']', out);
+}
+
+static void debug_function_call_arguments(FILE *out,
+                                          const FunctionCallArguments *value,
+                                          int indent) {
+    if (value->length == 0) {
+        fputs("[]", out);
+        return;
+    }
+    fputs("[\n", out);
+    for (int i = 0; i < value->length; i++) {
+        pad(out, indent + 1);
+        debug_function_call_argument(out, &value->items[i], indent + 1);
         fputs(",\n", out);
     }
     pad(out, indent);
@@ -416,7 +431,7 @@ void debug_function_signature(FILE *out, const FunctionSignature *value,
     fputs(",\n", out);
     pad(out, indent + 1);
     fputs("args: ", out);
-    debug_function_arguments(out, &value->args, indent + 1);
+    debug_function_signature_arguments(out, &value->args, indent + 1);
     fputs(",\n", out);
     pad(out, indent + 1);
     fputs("return_type: ", out);
@@ -484,7 +499,8 @@ void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent) {
         fputs(",\n", out);
         pad(out, indent + 1);
         fputs("data_type: ", out);
-        debug_option_variable_value(out, value->Variable.data_type, indent + 1);
+        debug_option_variable_data_type(out, value->Variable.data_type,
+                                        indent + 1);
         fputs(",\n", out);
         pad(out, indent + 1);
         fprintf(out, "indent: %d,\n", (int)value->Variable.indent);
@@ -494,13 +510,16 @@ void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent) {
     case HashtableEntry_FunctionSignature:
         fputs("FunctionSignature {\n", out);
         pad(out, indent + 1);
+        fprintf(out, "is_main: %s,\n",
+                value->FunctionSignature.is_main ? "true" : "false");
+        pad(out, indent + 1);
         fputs("name: ", out);
         debug_str(out, value->FunctionSignature.name, indent + 1);
         fputs(",\n", out);
         pad(out, indent + 1);
         fputs("arguments: ", out);
-        debug_function_arguments(out, &value->FunctionSignature.arguments,
-                                 indent + 1);
+        debug_function_signature_arguments(
+            out, &value->FunctionSignature.arguments, indent + 1);
         fputs(",\n", out);
         pad(out, indent + 1);
         fputs("return_type: ", out);
@@ -519,8 +538,42 @@ void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent) {
         fputs(",\n", out);
         pad(out, indent + 1);
         fputs("arguments: ", out);
-        debug_function_arguments(out, &value->FunctionCall.arguments,
-                                 indent + 1);
+        debug_function_call_arguments(out, &value->FunctionCall.arguments,
+                                      indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    }
+}
+
+void debug_statement_left_side(FILE *out, const StatementLeftSide *value,
+                               int indent) {
+    switch (value->tag) {
+    case StatementLeftSide_VariableDefinition:
+        fputs("VariableDefinition {\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "indent: %d,\n", (int)value->VariableDefinition.indent);
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->VariableDefinition.name, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputs("data_type: ", out);
+        debug_option_data_type(out, value->VariableDefinition.data_type,
+                               indent + 1);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fprintf(out, "mutability: %s,\n",
+                value->VariableDefinition.mutability ? "true" : "false");
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case StatementLeftSide_Identifier:
+        fputs("Identifier {\n", out);
+        pad(out, indent + 1);
+        fputs("name: ", out);
+        debug_str(out, value->Identifier.name, indent + 1);
         fputs(",\n", out);
         pad(out, indent);
         fputc('}', out);
@@ -566,10 +619,6 @@ void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent) {
         fputs("name: ", out);
         debug_str(out, value->Identifier.name, indent + 1);
         fputs(",\n", out);
-        pad(out, indent + 1);
-        fputs("data_type: ", out);
-        debug_option_data_type(out, value->Identifier.data_type, indent + 1);
-        fputs(",\n", out);
         pad(out, indent);
         fputc('}', out);
         break;
@@ -581,8 +630,8 @@ void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent) {
         fputs(",\n", out);
         pad(out, indent + 1);
         fputs("arguments: ", out);
-        debug_function_arguments(out, &value->FunctionCall.arguments,
-                                 indent + 1);
+        debug_function_call_arguments(out, &value->FunctionCall.arguments,
+                                      indent + 1);
         fputs(",\n", out);
         pad(out, indent);
         fputc('}', out);
@@ -635,6 +684,8 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
     case Variable:
         fputs("Variable {\n", out);
         pad(out, indent + 1);
+        fprintf(out, "indent: %d,\n", (int)value->Variable.indent);
+        pad(out, indent + 1);
         fprintf(out, "mut: %s,\n", value->Variable.mut ? "true" : "false");
         pad(out, indent + 1);
         fputs("name: ", out);
@@ -647,14 +698,13 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
         } else {
             fputs("Some(\n", out);
             pad(out, indent + 2);
-            debug_variable_value(out, value->Variable.data_type, indent + 2);
+            debug_variable_data_type(out, value->Variable.data_type,
+                                     indent + 2);
             fputs(",\n", out);
             pad(out, indent + 1);
             fputc(')', out);
         }
         fputs(",\n", out);
-        pad(out, indent + 1);
-        fprintf(out, "indent: %d,\n", (int)value->Variable.indent);
         pad(out, indent);
         fputc('}', out);
         break;
@@ -721,7 +771,8 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
         } else {
             fputs("Some(\n", out);
             pad(out, indent + 2);
-            debug_hashtable_entry(out, value->Statement.left_side, indent + 2);
+            debug_statement_left_side(out, value->Statement.left_side,
+                                      indent + 2);
             fputs(",\n", out);
             pad(out, indent + 1);
             fputc(')', out);
