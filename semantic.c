@@ -23,25 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h> //compare import with it's correct form
-//  function for decieding data type from a left side in HT
-static DataType variable_type(HashtableEntry *entry) {
-    // value of vriable datatype
-    VariableDataType *value = entry->Variable.data_type;
-    if (value->tag == Unknown) {
-        return value->Unknown;
-    }
-    switch (value->Known.tag) {
-    case DataTypeWithValue_Int:
-        return DataType_Int;
-    case DataTypeWithValue_String:
-        return DataType_String;
-    case DataTypeWithValue_Double:
-        return DataType_Double;
-    case DataTypeWithValue_Unit:
-        return DataType_Unit;
-    }
-    return DataType_Any;
-}
+
 // from parser call a function for counting @main and evaluate it
 int semantic_parse(Parser *self) {
     if (self->main_found != 1) {
@@ -101,7 +83,7 @@ static int function_handling(Parser *self, AstPart function) {
 // between right and left side of the statement
 static int define_variable(Parser *self, StatementLeftSide *definition,
                            DataType rightside_datatype) {
-    // If there is None on the left side, then find out and compare the types
+    // no data type was written in the definition: return <exp>, printf(..), m+1,var result = 1
     if (definition->VariableDefinition.data_type != NULL) {
         DataType left_side_datatype = *definition->VariableDefinition.data_type;
         if (left_side_datatype != rightside_datatype) {
@@ -110,18 +92,16 @@ static int define_variable(Parser *self, StatementLeftSide *definition,
     }
     // now we look at the the variable name and conclude if it is in HT
     long index;
-    // find out if it is in HT
     HashtableEntry *lookup_element =
         hashtable_get(&self->hash_table, definition->VariableDefinition.name, &index);
     //  if it is in HT, has tag Variable in HT, we check the indent of the element already in HT
-    //  with ours and if that is matching then there is an error
+    //  with ours and if that is matching then there is the same instance in HT already
     if (lookup_element != NULL &&
         (lookup_element->tag == HashtableEntry_Variable &&
          lookup_element->Variable.indent == definition->VariableDefinition.indent)) {
-        fprintf(stdout, "Redefinition of variable %s\n", definition->VariableDefinition.name);
         return REDEFINED_SEMANTICS;
     }
-    // if not we insert it with the new indent
+    // if not we insert it with the it's data
     HashtableEntry *entry = malloc(sizeof(HashtableEntry));
     if (entry == NULL) {
         return INTERNAL_ERROR;
@@ -142,22 +122,39 @@ static int define_variable(Parser *self, StatementLeftSide *definition,
     return 0;
 }
 
+//  function for decieding data type from a left side in HT
+static DataType variable_type(HashtableEntry *entry) {
+    // value of variable datatype
+    VariableDataType *value = entry->Variable.data_type;
+    if (value->tag == Unknown) {
+        return value->Unknown;
+    }
+    switch (value->Known.tag) {
+    case DataTypeWithValue_Int:
+        return DataType_Int;
+    case DataTypeWithValue_String:
+        return DataType_String;
+    case DataTypeWithValue_Double:
+        return DataType_Double;
+    case DataTypeWithValue_Unit:
+        return DataType_Unit;
+    }
+    return DataType_Any;
+}
 // function that handles VariableIdentifier in statements and returns results of comparison
 // between right and left side of the statement
-
 static int assign_variable(Parser *self, StatementLeftSide *identication,
                            DataType rightside_datatype) {
     // now we look at the the variable name and conclude if it is in HT
     long index;
-    // find out if it is in HT
     HashtableEntry *entry =
         hashtable_get(&self->hash_table, identication->VariableDefinition.name, &index);
-    // if NO, then there is a UNDEFINED_SEMANTICS
     // if it is not in HT or is but has different tag then error
     if (entry == NULL || entry->tag != HashtableEntry_Variable) {
         return UNDEFINED_SEMANTICS;
     }
-    // in function_handling we set thier mut to 0
+    // var val handling
+    //  in function_handling we set thier mut to 0
     if (entry->Variable.mut != 1) {
         return WRITE_TO_IMMUTABLE;
     }
@@ -167,7 +164,13 @@ static int assign_variable(Parser *self, StatementLeftSide *identication,
     return 0;
 }
 // statement evaluation
-int statement_handling(Parser *self, AstPart statement) { return 0; }
+/*int statement_handling(Parser *self, AstPart statement) {
+    DataType rightside_datatype;
+
+    switch () {}
+
+    return 0;
+}*/
 
 // Function which geos over vector of parsed elements and determines their tag
 int analyze_ast(Parser *self, Ast *ast) {
