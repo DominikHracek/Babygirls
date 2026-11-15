@@ -6,6 +6,20 @@
 //ramec, ve kterem jsou ulozene uzivatelske promenne
 #define VAR_FRAME "LF"
 
+#define MAX_VARS 1024
+static const char *declared_vars[MAX_VARS];
+static int declared_count = 0;
+
+//vyresetuje mnozinu jmen pred zpracovanim nove funkce
+static void reset_declared_vars(void) {
+    declared_count = 0;
+}
+
+//dopredna deklarace (funkce se volaji navzajem)
+static void generate_expression_stack(ArithmeticPart *part);
+static void print_string_escape(const char *str);
+static int  generate_ast_nodes(Ast *ast);
+
 //pomocna funkce pro vypis retezce
 void print_string_escape(const char *str) {
     if (str == NULL) return;
@@ -19,9 +33,6 @@ void print_string_escape(const char *str) {
             putchar(c);
     }
 }
-
-//dopredna deklarace (funkce se volaji navzajem)
-void generate_expression_stack(ArithmeticPart *part);
 
 static void push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argumentu volani na dat. zas.
     for (int i = 0; i < args->length; i++) {
@@ -386,22 +397,33 @@ void generate_expression_stack(ArithmeticPart *part) {
 }
 }
 
-//vypis DEFVAR pro vsechny definice v bloku (vcetne vnorenych)
-static void declare_vars(Ast *ast) {
+//zkontroluje, jestli uz jmeno neni deklarovane, kdyz ne, vypise DEFVAR a zapamatuje si ho
+static void declare_var(const char *name) {
+    for (int i = 0; i < declared_count; i++) {
+        if (strcmp(declared_vars[i], name) == 0) return;
+    }
+    printf("DEFVAR " VAR_FRAME "@%s\n", name);
+    if (declared_count < MAX_VARS) {
+        declared_vars[declared_count++] = name;
+    }
+}
+
+//rekurzivni pruchod stromem
+static void declare_vars_ast(Ast *ast) {
     for (int i = 0; i < ast->length; i++) {
         AstPart *p = &ast->parts[i];
         switch (p->tag) {
             case Statement:
                 if (p->Statement.left_side != NULL &&
                     p->Statement.left_side->tag == StatementLeftSide_VariableDefinition) {
-                    printf("DEFVAR " VAR_FRAME "@%s\n", p->Statement.left_side->VariableDefinition.name);
+                    declare_var(p->Statement.left_side->VariableDefinition.name);
                 }
                 break;
             case While: 
-                declare_vars(&p->While.body); 
+                declare_vars_ast(&p->While.body); 
                 break;
             case If:    
-                declare_vars(&p->If.body);    
+                declare_vars_ast(&p->If.body);    
                 break;
             default: 
                 break;
