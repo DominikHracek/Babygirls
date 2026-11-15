@@ -17,6 +17,15 @@ void print_string_escape(const char *str) {
     }
 }
 
+static void push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argumentu volani na dat. zas.
+    for (int i = 0; i < args->length; i++) {
+        ArithmeticPart *expr = args->items[i].data_type;
+        if (expr != NULL) {
+            generate_expression_stack(expr);
+        }
+    }
+}
+
 //rekurzivni funkce pro zpracovani vyrazu pres zasobnik
 void generate_expression_stack(ArithmeticPart *part) {
     if (part == NULL) return;
@@ -36,49 +45,32 @@ void generate_expression_stack(ArithmeticPart *part) {
         case ArithmeticPart_Identifier:
             printf("PUSHS GF@%s\n", part->Identifier.name);
             break;
+        
+        case ArithmeticPart_String:
+            printf("PUSHS string@");
+            print_string_escape(part->String.value);
+            printf("\n");
+            break;
 
         case ArithmeticPart_FunctionCall:
             if (strcmp(part->FunctionCall.name, "print") == 0) { //kontrola zda vestavena funkce print
+                static int print_var_cnt = 0;
                 for (int i = 0; i < part->FunctionCall.arguments.length; i++) {
-                    FunctionArgument arg = part->FunctionCall.arguments.items[i];
-                    if (arg.name != NULL) {
-                        //dynamicka typova kontrola promenne pro tisk Unit
-                        static int print_var_cnt = 0;
+                    ArithmeticPart *expr = part->FunctionCall.arguments.items[i].data_type;
+                    if (expr != NULL) {
+                        generate_expression_stack(expr); // vyhodnoti jeden argument na zasobnik
                         int cur_pv = print_var_cnt++;
-                        printf("TYPE GF@%%tmp_cmp GF@%s\n", arg.name);
-                        printf("JUMPIFNEQ print_not_nil_%d GF@%%tmp_cmp string@nil\n", cur_pv);
-                        printf("WRITE string@()\n"); //kdyz je to nil (Unit), vypise ()
-                        printf("JUMP print_end_%d\n", cur_pv);
-                        printf("LABEL print_not_nil_%d\n", cur_pv);
-                        printf("WRITE GF@%s\n", arg.name); //jinak normalni vypis
-                        printf("LABEL print_end_%d\n", cur_pv);
-                    }
-                    else if (arg.data_type != NULL && arg.data_type->tag == FunctionArgumentDataType_VariableValue) {
-                        VariableValue *vv = arg.data_type->VariableValue;
-                        if (vv != NULL && vv->tag == Known) {
-                            switch (vv->Known.tag) { //argument je prima hodnota (napr. print(5))
-                                case DataTypeWithValue_Int:
-                                    printf("WRITE int@%d\n", vv->Known.Int.value);
-                                    break;
-
-                                case DataTypeWithValue_Double:
-                                    printf("WRITE float@%a\n", vv->Known.Double.value);
-                                    break;
-
-                                case DataTypeWithValue_String:
-                                    printf("WRITE string@");
-                                    print_string_escape(vv->Known.String.value);
-                                    printf("\n");
-                                    break;
-
-                                case DataTypeWithValue_Unit:
-                                    printf("WRITE string@()\n");
-                                    break;
-                            }
-                        }
+                        printf("POPS GF@%%tmp_op1\n");
+                        printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                        printf("JUMPIFNEQ %%print_not_nil_%d GF@%%tmp_cmp string@nil\n", cur_pv);
+                        printf("WRITE string@()\n"); // Unit
+                        printf("JUMP %%print_end_%d\n", cur_pv);
+                        printf("LABEL %%print_not_nil_%d\n", cur_pv);
+                        printf("WRITE GF@%%tmp_op1\n");
+                        printf("LABEL %%print_end_%d\n", cur_pv);
                     }
                 }
-                printf("PUSHS nil@nil\n"); 
+                printf("PUSHS nil@nil\n"); // Print vraci Unit
             }
 
             else if (strcmp(part->FunctionCall.name, "readInt") == 0) {
@@ -113,66 +105,37 @@ void generate_expression_stack(ArithmeticPart *part) {
             }
 
             else if (strcmp(part->FunctionCall.name, "strLength") == 0) {
-                FunctionArgument arg = part->FunctionCall.arguments.items[0];
-                if (arg.name != NULL) {
-                    printf("STRLEN GF@%%tmp_result GF@%s\n", arg.name);
-                } else {
-                    VariableValue *vv = arg.data_type->VariableValue;
-                    printf("STRLEN GF@%%tmp_result string@");
-                    print_string_escape(vv->Known.String.value);
-                    printf("\n");
-                }
+                push_args(&part->FunctionCall.arguments);
+                printf("POPS GF@%%tmp_op1\n");
+                printf("STRLEN GF@%%tmp_result GF@%%tmp_op1\n");
+                printf("PUSHS GF@%%tmp_result\n");
             }
 
             else if (strcmp(part->FunctionCall.name, "chr") == 0) {
-                FunctionArgument arg = part->FunctionCall.arguments.items[0];
-                if (arg.name != NULL) {
-                    printf("INT2CHAR GF@%%tmp_result GF@%s\n", arg.name);
-                } else {
-                    VariableValue *vv = arg.data_type->VariableValue;
-                    printf("INT2CHAR GF@%%tmp_result int@%d\n", vv->Known.Int.value);
-                }
-                printf("PUSHS GF@%%tmp_result\n");
-            } 
-            else if (strcmp(part->FunctionCall.name, "ord") == 0) { // KOMPLETNE PREPSANY BEZPECNY BLOK
-                static int ord_counter = 0;
-                int current_ord = ord_counter++;
-                
-                FunctionArgument arg1 = part->FunctionCall.arguments.items[0];
-                FunctionArgument arg2 = part->FunctionCall.arguments.items[1];
-                
-                if (arg1.name != NULL) { //nacteni retezce do %tmp_op1
-                    printf("MOVE GF@%%tmp_op1 GF@%s\n", arg1.name);
-                } else {
-                    VariableValue *vv1 = arg1.data_type->VariableValue;
-                    printf("MOVE GF@%%tmp_op1 string@");
-                    print_string_escape(vv1->Known.String.value);
-                    printf("\n");
-                }
-                
-                if (arg2.name != NULL) { //nacteni indexu do %tmp_op2
-                    printf("MOVE GF@%%tmp_op2 GF@%s\n", arg2.name);
-                } else {
-                    VariableValue *vv2 = arg2.data_type->VariableValue;
-                    printf("MOVE GF@%%tmp_op2 int@%d\n", vv2->Known.Int.value);
-                }
-                
-                printf("STRLEN GF@%%tmp_cmp GF@%%tmp_op1\n"); //zjisteni delky
-                printf("LT GF@%%tmp_result GF@%%tmp_op2 int@0\n"); 
-                printf("JUMPIFEQ ord_out_of_bounds_%d GF@%%tmp_result bool@true\n", current_ord); //kdyz index < 0, skok na chybu
-                
-                printf("LT GF@%%tmp_result GF@%%tmp_op2 GF@%%tmp_cmp\n"); 
-                printf("JUMPIFEQ ord_out_of_bounds_%d GF@%%tmp_result bool@false\n", current_ord); //kdyz index >= delka, skok na chybu
-                
-                //povedeni prevodu (kdyz je bezpecny)
+                push_args(&part->FunctionCall.arguments);
+                printf("INT2CHARS\n");
+            }
+            else if (strcmp(part->FunctionCall.name, "ord") == 0) {
+                static int ord_cnt = 0;
+                int id = ord_cnt++;
+                push_args(&part->FunctionCall.arguments);
+                printf("POPS GF@%%tmp_op2\n"); // index
+                printf("POPS GF@%%tmp_op1\n"); // retezec
+                printf("STRLEN GF@%%tmp_cmp GF@%%tmp_op1\n");
+                printf("LT GF@%%tmp_result GF@%%tmp_op2 int@0\n");
+                printf("JUMPIFEQ %%ord_fail_%d GF@%%tmp_result bool@true\n", id);
+                printf("LT GF@%%tmp_result GF@%%tmp_op2 GF@%%tmp_cmp\n");
+                printf("JUMPIFEQ %%ord_fail_%d GF@%%tmp_result bool@false\n", id);
                 printf("STRI2INT GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n");
-                printf("JUMP ord_end_%d\n", current_ord);
-                
-                printf("LABEL ord_out_of_bounds_%d\n", current_ord);
-                printf("MOVE GF@%%tmp_result int@-1\n"); //navrat -1 kdyz chyba
-                
-                printf("LABEL ord_end_%d\n", current_ord);
+                printf("JUMP %%ord_end_%d\n", id);
+                printf("LABEL %%ord_fail_%d\n", id);
+                printf("MOVE GF@%%tmp_result int@-1\n");
+                printf("LABEL %%ord_end_%d\n", id);
                 printf("PUSHS GF@%%tmp_result\n");
+            }
+            // ZDE PŘIJDE VOLÁNÍ UŽIVATELSKÝCH FUNKCÍ (CREATEFRAME atd.)
+            else {
+                 // zatim prazdne
             }
             break;
 
@@ -359,7 +322,7 @@ int generate_ast_nodes(Ast *ast) {
                     }
                 }
                 break;
-
+                
             case Statement:
                 if (part.Statement.left_side != NULL) {
                     generate_arithmetic(part.Statement.right_side, part.Statement.left_side->Variable.name);
