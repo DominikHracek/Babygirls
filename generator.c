@@ -20,6 +20,9 @@ void print_string_escape(const char *str) {
     }
 }
 
+//dopredna deklarace (funkce se volaji navzajem)
+void generate_expression_stack(ArithmeticPart *part);
+
 static void push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argumentu volani na dat. zas.
     for (int i = 0; i < args->length; i++) {
         ArithmeticPart *expr = args->items[i].data_type;
@@ -420,33 +423,6 @@ int generate_ast_nodes(Ast *ast) {
             case Import:
                 break;
 
-            case Variable:
-                printf("DEFVAR GF@%s\n", part.Variable.name);
-                if (part.Variable.data_type != NULL && part.Variable.data_type->tag == Known) {
-                    switch (part.Variable.data_type->Known.tag) {
-                    
-                        case DataTypeWithValue_Int:
-                            printf("MOVE GF@%s int@%d\n", part.Variable.name, part.Variable.data_type->Known.Int.value);
-                            break;
-                            
-                        case DataTypeWithValue_Double:
-                            //pro desetinna c. chce IFJcode26 format %a (hexadec. float)
-                            printf("MOVE GF@%s float@%a\n", part.Variable.name, part.Variable.data_type->Known.Double.value);
-                            break;
-                            
-                        case DataTypeWithValue_String:
-                            printf("MOVE GF@%s string@", part.Variable.name);
-                            print_string_escape(part.Variable.data_type->Known.String.value);
-                            printf("\n");
-                            break;
-                            
-                        case DataTypeWithValue_Unit:
-                            printf("MOVE GF@%s nil@nil\n", part.Variable.name);
-                            break;
-                    }
-                }
-                break;
-                
             case Statement:
                 if (part.Statement.left_side != NULL) {
                     //je to def. nove promenne (val/var)
@@ -468,15 +444,14 @@ int generate_ast_nodes(Ast *ast) {
 
             case While: {
                 static int while_counter = 0;
-                int current_while = while_counter++;
-                printf("LABEL while_start_%d\n", current_while);
-                char cond_var[32];
-                snprintf(cond_var, sizeof(cond_var), "%%tmp_cond");
-                generate_arithmetic(part.While.condition->Arithmetic, cond_var);
-                printf("JUMPIFEQ %%while_end_%d GF@%s bool@false\n", current_while, cond_var);
+                int id = while_counter++;
+                printf("LABEL %%while_start_%d\n", id);
+                generate_expression_stack(&part.While.condition->Arithmetic);
+                printf("PUSHS bool@false\n");
+                printf("JUMPIFEQS %%while_end_%d\n", id);
                 generate_ast_nodes(&part.While.body);
-                printf("JUMP %%while_start_%d\n", current_while);
-                printf("LABEL %%while_end_%d\n", current_while);
+                printf("JUMP %%while_start_%d\n", id);
+                printf("LABEL %%while_end_%d\n", id);
                 break;
             }
         }
@@ -486,13 +461,12 @@ int generate_ast_nodes(Ast *ast) {
 
 int generate_code(Ast *ast) {
     printf(".IFJcode26\n");     //povinna hlavicka
-    printf("DEFVAR GF@%%tmp_cond\n"); //globani promenna pro podminky
     printf("DEFVAR GF@%%tmp_read\n"); //zalozeni pomocne promenne pro cteni z klavesnice
     printf("DEFVAR GF@%%tmp_result\n"); //zalozeni pomoc. prom. pro vysledky text. operaci
     //pridano pro overovani nekolika casti
     printf("DEFVAR GF@%%tmp_op1\n"); 
     printf("DEFVAR GF@%%tmp_op2\n"); 
-    printf("DEFVAR GF@%%tmp_cmp\n"); 
+    printf("DEFVAR GF@%%tmp_cmp\n");  
     printf("DEFVAR GF@%%tmp_discard\n"); //zalozeni promenne pro zahozeny vysledek
     //pridano pro substr
     printf("DEFVAR GF@%%tmp_op3\n");
@@ -505,7 +479,7 @@ int generate_code(Ast *ast) {
             printf("CALL $%%func_%s\n", ast->parts[i].Function.signature.name);
             break;
         }
-    }
+    }  
     
     printf("EXIT int@0\n"); //ukonceni celeho programu
     return generate_ast_nodes(ast);
