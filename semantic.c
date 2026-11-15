@@ -1,13 +1,47 @@
+// TODO after Dominik handles it's dynamics
+/*int function_call(AstPart call) {
+    // itterate over arguments of the funciton, look up their data type and comapre it to
+    their data
+    // type
+    for (int i = 0; i < function.Function.signature.args->length; i++) {
+        function_sig = hashtable.get(function_call.name);
+        if function_sig.args.length != function_call.args.length { return 1}
+        for arg in function_call.args {
+                if function_sig
+                    [arg] != fn_call[arg].type{return 1}
+            }
+            }
+    return 0;
+    }*/
 // strdup
 #define _POSIX_C_SOURCE 200809L
 
 #include "semantic.h"
+#include "errors.h"
 #include "hashtable.h" //to look up variable attributes
 #include "parser.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h> //compare import with it's correct form
-
+//  function for decieding data type from a left side in HT
+static DataType variable_type(HashtableEntry *entry) {
+    // value of vriable datatype
+    VariableDataType *value = entry->Variable.data_type;
+    if (value->tag == Unknown) {
+        return value->Unknown;
+    }
+    switch (value->Known.tag) {
+    case DataTypeWithValue_Int:
+        return DataType_Int;
+    case DataTypeWithValue_String:
+        return DataType_String;
+    case DataTypeWithValue_Double:
+        return DataType_Double;
+    case DataTypeWithValue_Unit:
+        return DataType_Unit;
+    }
+    return DataType_Any;
+}
 // from parser call a function for counting @main and evaluate it
 int semantic_parse(Parser *self) {
     if (self->main_found != 1) {
@@ -27,31 +61,6 @@ static int function_handling(Parser *self, AstPart function) {
         return 1; // error - main does have parameters or does not return Unit
     }
 
-    // when function is defined with parameters, i have to make sure that when it is called in the
-    // program (hence the name function call) i can compare types of those paramters, their count,
-    // the actuall name that they belong to and the return type of the function. I want to be able
-    // to check these data when someone calls this function.
-    HashtableEntry *function_signature_data = malloc(sizeof(HashtableEntry));
-    if (function_signature_data == NULL) {
-        fprintf(stderr, "Error allocting vector function_signature_data\n");
-        return 1; // malloc error
-    }
-    function_signature_data->tag = HashtableEntry_FunctionSignature;
-    function_signature_data->FunctionSignature.is_main = function.Function.signature.is_main;
-    function_signature_data->FunctionSignature.indent = function.Function.signature.indent;
-    function_signature_data->FunctionSignature.return_type =
-        function.Function.signature.return_type;
-    function_signature_data->FunctionSignature.arguments.items = NULL;
-    function_signature_data->FunctionSignature.arguments.length = 0;
-    function_signature_data->FunctionSignature.arguments.capacity = 0;
-    // The tag let's me know what type of element is it
-    function_signature_data->FunctionSignature.name = strdup(function.Function.signature.name);
-    if (function_signature_data->FunctionSignature.name == NULL) {
-        fprintf(stderr, "Error allocting function name\n");
-        free_hashtable_entry(function_signature_data);
-        return 1; // malloc error
-    }
-
     // for every parameter of the function i create a element and store its attributes
     // so when i encounter it inside scope i will ask wether the variable was inserted hash
     // table already and if they are then it's a success and I call
@@ -60,38 +69,25 @@ static int function_handling(Parser *self, AstPart function) {
     for (int i = 0; i < function.Function.signature.args.length; i++) {
         FunctionSignatureArgument *source = &function.Function.signature.args.items[i];
 
-        FunctionSignatureArgument argument;
-        argument.name = NULL;
-        argument.data_type = malloc(sizeof(DataType));
-        if (argument.data_type == NULL) {
-            fprintf(stderr, "Error allocting argument data type\n");
-            free_hashtable_entry(function_signature_data);
-            return 1; // malloc error
-        }
-        *argument.data_type = *source->data_type;
-        if (function_signature_arguments_push(&function_signature_data->FunctionSignature.arguments,
-                                              argument) != 0) {
-            fprintf(stderr, "Error pushing argument\n");
-            free(argument.data_type);
-            free_hashtable_entry(function_signature_data);
-            return 1; // malloc error
-        }
-
         // element pointer is allocated as element of the  hash table and I insert it
         HashtableEntry *element = malloc(sizeof(HashtableEntry));
         if (element == NULL) {
             fprintf(stderr, "Error allocting vector elemenet\n");
-            free_hashtable_entry(function_signature_data);
             return 1; // malloc error
         }
         element->tag = HashtableEntry_Variable;
         element->Variable.mut = 0;
+        element->Variable.indent = (short)(function.Function.signature.indent + 1);
         element->Variable.name = strdup(source->name);
-        create_unknown_variable_data_type(source->data_type, &element->Variable.data_type);
+        if (element->Variable.name == NULL) {
+            create_unknown_variable_data_type(source->data_type, &element->Variable.data_type);
+            free(element->Variable.name);
+            free(element);
+            fprintf(stdout, "Name of the parameter in argument is NULL\n");
+            return 1;
+        }
         hashtable_insert(&self->hash_table, element);
     }
-
-    hashtable_insert(&self->hash_table, function_signature_data);
 
     //  Function or main function are valid so enter function body
     //  Go over funciton body and analyze each tag
@@ -101,97 +97,77 @@ static int function_handling(Parser *self, AstPart function) {
     return 0; // no errors in the body and in the function itself
 }
 
-// TODO after Dominik handles it's dynamics
-int function_call(AstPart call) {
-    /*// itterate over arguments of the funciton, look up their data type and comapre it to
-    their data
-    // type
-    for (int i = 0; i < function.Function.signature.args->length; i++) {
-        function_sig = hashtable.get(function_call.name);
-        if function_sig.args.length != function_call.args.length { return 1}
-        for arg in function_call.args {
-                if function_sig
-                    [arg] != fn_call[arg].type{return 1}
-            }
-            }*/
+// function that handles VariableDefinition in statements and returns results of comparison
+// between right and left side of the statement
+static int define_variable(Parser *self, StatementLeftSide *definition,
+                           DataType rightside_datatype) {
+    // If there is None on the left side, then find out and compare the types
+    if (definition->VariableDefinition.data_type != NULL) {
+        DataType left_side_datatype = *definition->VariableDefinition.data_type;
+        if (left_side_datatype != rightside_datatype) {
+            return INCOMPATIBLE_TYPES;
+        }
+    }
+    // now we look at the the variable name and conclude if it is in HT
+    long index;
+    // find out if it is in HT
+    HashtableEntry *lookup_element =
+        hashtable_get(&self->hash_table, definition->VariableDefinition.name, &index);
+    //  if it is in HT, has tag Variable in HT, we check the indent of the element already in HT
+    //  with ours and if that is matching then there is an error
+    if (lookup_element != NULL &&
+        (lookup_element->tag == HashtableEntry_Variable &&
+         lookup_element->Variable.indent == definition->VariableDefinition.indent)) {
+        fprintf(stdout, "Redefinition of variable %s\n", definition->VariableDefinition.name);
+        return REDEFINED_SEMANTICS;
+    }
+    // if not we insert it with the new indent
+    HashtableEntry *entry = malloc(sizeof(HashtableEntry));
+    if (entry == NULL) {
+        return INTERNAL_ERROR;
+    }
+    entry->tag = HashtableEntry_Variable;
+    entry->Variable.mut = definition->VariableDefinition.mutability;
+    entry->Variable.indent = definition->VariableDefinition.indent;
+    entry->Variable.name =
+        strdup(definition->VariableDefinition.name); // name is a copy, never a pointer to AST
+    // if the variable does not have type yet, it inherits it from the right side
+    if (entry->Variable.name == NULL ||
+        create_unknown_variable_data_type(&rightside_datatype, &entry->Variable.data_type) != 0) {
+        free(entry->Variable.name);
+        free(entry);
+        return INTERNAL_ERROR;
+    }
+    hashtable_insert(&self->hash_table, entry);
     return 0;
 }
-// function is type element in HT so it can be returned to Statement_handling for data compare
-HashtableEntry *variable_handling(Parser *self, AstPart statement) {
-    // left side of the statement is always VariableDefinition, Identifier or ..
-    //  I create instance of element in HT to use it for searching for or inserting information
-    //  to the HT
 
-    HashtableEntry *element_variable = malloc(sizeof(HashtableEntry));
-    if (element_variable == NULL) {
-        fprintf(stderr, "Error allocting new_element_variable\n");
-        free_hashtable_entry(element_variable);
-        return NULL; // malloc error
-    }
-    StatementLeftSide left_side = *statement.Statement.left_side;
-    //  checking left side VariableDefinition
-    if (left_side.tag == StatementLeftSide_VariableDefinition) {
-        // filling up the element for following operations
-        //  I have to use helper function to convert data types
-        create_unknown_variable_data_type(
-            statement.Statement.left_side->VariableDefinition.data_type,
-            &element_variable->Variable.data_type);
-        element_variable->Variable.mut =
-            statement.Statement.left_side->VariableDefinition.mutability;
-        element_variable->Variable.name = statement.Statement.left_side->VariableDefinition.name;
-        // ALSO INDENT IF IT WILL BE ADDED TODO
-        // new_element_variale->Variable.indent =
-        // statement.Statement.left_side->VariableDefinition.indent;
+// function that handles VariableIdentifier in statements and returns results of comparison
+// between right and left side of the statement
 
-        // if I find the variable in hash table, HashTableEntry returns pointer to the element which
-        // is struct
-        HashtableEntry *lookup_element = hashtable_get(
-            &self->hash_table, statement.Statement.left_side->VariableDefinition.name, NULL);
-        // variable was not found in hash table, so I insert my element_variable
-        if (lookup_element == NULL) {
-            // insert new variable to the HT
-            hashtable_insert(&self->hash_table, element_variable);
-            // this should return pointer to the element in hash table that was just inserted and
-            // represents correctly handled VariableDefinition
-            return element_variable;
-        }
-        // If the variable is in hash table chceck if it is in the same scope (indend must match)
-        /*  else {
-             // if the indend of the variable is the same as in his occourance in HW, this means it
-             // was already in HT and therfore that is an error
-             if (statement.Statement.left_side->VariableDefinition.indent ==
-                 element_variable->Variable.indent) {
-                 fprintf(stdout, "Multiple declaration of the same variable\n");
-                 free_hashtable_entry();
-                 return NULL;
-             }
-
-             // if this variable has been found in HT but in different scope I should insert it
-             hashtable_insert(&self->hash_table, element_variable);
-             return element_variable;
-         }*/
+static int assign_variable(Parser *self, StatementLeftSide *identication,
+                           DataType rightside_datatype) {
+    // now we look at the the variable name and conclude if it is in HT
+    long index;
+    // find out if it is in HT
+    HashtableEntry *entry =
+        hashtable_get(&self->hash_table, identication->VariableDefinition.name, &index);
+    // if NO, then there is a UNDEFINED_SEMANTICS
+    // if it is not in HT or is but has different tag then error
+    if (entry == NULL || entry->tag != HashtableEntry_Variable) {
+        return UNDEFINED_SEMANTICS;
     }
-    // checking left side Identifier
-    else {
-        HashtableEntry *lookup_element =
-            hashtable_get(&self->hash_table, statement.Statement.left_side->Identifier.name, NULL);
-        // variable was not found in hash table, so I insert my element_variable
-        if (lookup_element == NULL) {
-            // throw error
-            fprintf(stdout, "Identifier %s is not defined in HT yet\n",
-                    statement.Statement.left_side->Identifier.name);
-            free_hashtable_entry(element_variable);
-            return NULL;
-        } else {
-            // if the identifier points to the variable (var) it can be overwritten
-            // if  the identifier points to the value (val) it can NOT be overwritten
-            // I only return pointer to the element in HT and the caller is supposed to ask for the
-            // data init and copare var and val directly
-            return element_variable;
-        }
+    // in function_handling we set thier mut to 0
+    if (entry->Variable.mut != 1) {
+        return WRITE_TO_IMMUTABLE;
     }
-    return element_variable;
+    if (variable_type(entry) != rightside_datatype) {
+        return INCOMPATIBLE_TYPES;
+    }
+    return 0;
 }
+// statement evaluation
+int statement_handling(Parser *self, AstPart statement) { return 0; }
 
 // Function which geos over vector of parsed elements and determines their tag
 int analyze_ast(Parser *self, Ast *ast) {
@@ -210,23 +186,23 @@ int analyze_ast(Parser *self, Ast *ast) {
             break;
         case Import:
             // strcmp returns 0 if both strings are the same
-            // TODO fix it to ifj26.*, i leave it like this coz parser does not take it
             if (strcmp(ast->parts[i].Import.name, "ifj26.*") != 0) {
                 fprintf(stderr, "Import string should be  ifj26.* \n");
-
-                return 1; // Import string should be "ifj26.*"
+                return 1;
             }
             break;
-        case Variable:
+            // Might as well delete it entirely since i never really call the variable tag in my
+            // code or in parser. Statement has only right and left side
+            /*case Variable:
             if (variable_handling(self, ast->parts[i]) == NULL) {
                 return 1; // left side has a problem
             }
-            break;
+            break;*/
         case While:
             break;
         case Statement:
-            // when  I have None on my left side in case " 5 " then I just check "are you None" and
-            // if so i do not call variable handling i just skip it
+            // when  I have None on my left side in case " 5 " then I just check "are you None"
+            // and if so i do not call variable handling i just skip it
             break;
         case Arithmetic:
             break;
