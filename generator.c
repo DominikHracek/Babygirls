@@ -188,14 +188,6 @@ void generate_expression_stack(ArithmeticPart *part) {
                     break;
                 }
 
-                case Operation_Subtraction:     
-                    printf("SUBS\n");
-                    break;
-
-                case Operation_Multiplication:     
-                    printf("MULS\n");
-                    break;
-
                 case Operation_Division: {
                     static int div_counter = 0;
                     int current_div = div_counter++;
@@ -235,23 +227,62 @@ void generate_expression_stack(ArithmeticPart *part) {
                     printf("PUSHS GF@%%tmp_result\n");
                     break;
                 }
-
-                case Operation_Greater: 
-                    printf("GTS\n");
-                    break;
-
-                case Operation_Less:    
-                    printf("LTS\n");
-                    break;
-
+                
+                case Operation_Subtraction:
+                case Operation_Multiplication:
+                case Operation_Greater:
+                case Operation_Less:
                 case Operation_Equal:
-                    printf("EQS\n");
-                    break;
-
                 case Operation_NotEqual:
-                    printf("EQS\n");
-                    printf("NOTS\n");
+                case Operation_LessEqual:
+                case Operation_GreaterEqual: {
+                    static int op_cnt = 0;
+                    int cur_op = op_cnt++;
+                    const char *inst = "";
+                    const char *not_inst = NULL;
+
+                    switch (part->Operation.operation) {
+                        case Operation_Subtraction: inst = "SUB"; break;
+                        case Operation_Multiplication: inst = "MUL"; break;
+                        case Operation_Greater: inst = "GT"; break;
+                        case Operation_Less: inst = "LT"; break;
+                        case Operation_Equal: inst = "EQ"; break;
+                        case Operation_NotEqual: inst = "EQ"; not_inst = "NOT"; break; //a != b je NOT(a == b)
+                        case Operation_LessEqual: inst = "GT"; not_inst = "NOT"; break; //a <= b je NOT(a > b)
+                        case Operation_GreaterEqual: inst = "LT"; not_inst = "NOT"; break; //a >= b je NOT(a < b)
+                        default: break;
+                    }
+                    printf("POPS GF@%%tmp_op2\n");
+                    printf("POPS GF@%%tmp_op1\n");
+
+                    //zjisteni zda alespon jeden operand float
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                    printf("JUMPIFEQ op_float_%d GF@%%tmp_cmp string@float\n", cur_op);
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op2\n");
+                    printf("JUMPIFEQ op_float_%d GF@%%tmp_cmp string@float\n", cur_op);
+                    
+                    printf("JUMP op_do_%d\n", cur_op); ///zadne floaty -> skok rovnou na operaci
+                    
+                    //vetev pro konverzi int na float
+                    printf("LABEL op_float_%d\n", cur_op);
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                    printf("JUMPIFNEQ op_c2_%d GF@%%tmp_cmp string@int\n", cur_op);
+                    printf("INT2FLOAT GF@%%tmp_op1 GF@%%tmp_op1\n");
+                    
+                    printf("LABEL op_c2_%d\n", cur_op);
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op2\n");
+                    printf("JUMPIFNEQ op_do_%d GF@%%tmp_cmp string@int\n", cur_op);
+                    printf("INT2FLOAT GF@%%tmp_op2 GF@%%tmp_op2\n");
+                    
+                    printf("LABEL op_do_%d\n", cur_op);
+                    printf("%s GF@%%tmp_result GF@%%tmp_op1 GF@%%tmp_op2\n", inst); //provedeni instrukce
+                    
+                    if (not_inst != NULL) { //negace pro odvozene operatory (<=, >=, !=)
+                        printf("%s GF@%%tmp_result GF@%%tmp_result\n", not_inst);
+                    }
+                    printf("PUSHS GF@%%tmp_result\n"); //vlozeni vysledku na zas.
                     break;
+                }
 
                 case Operation_And:
                     printf("ANDS\n");
@@ -259,18 +290,6 @@ void generate_expression_stack(ArithmeticPart *part) {
 
                 case Operation_Or:
                     printf("ORS\n");
-                    break;
-
-                case Operation_LessEqual:
-                    //a <= b je opak a > b
-                    printf("GTS\n");
-                    printf("NOTS\n");
-                    break;
-
-                case Operation_GreaterEqual:
-                    //a >= b je opak a < b
-                    printf("LTS\n");
-                    printf("NOTS\n");
                     break;
 
                 default:
@@ -315,7 +334,6 @@ int generate_ast_nodes(Ast *ast) {
                             break;
                             
                         case DataTypeWithValue_Unit:
-                            //Unit prazdna hodnota, v IFJcode26 jako nil@nil
                             printf("MOVE GF@%s nil@nil\n", part.Variable.name);
                             break;
                     }
