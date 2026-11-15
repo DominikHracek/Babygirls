@@ -133,6 +133,54 @@ void generate_expression_stack(ArithmeticPart *part) {
                 printf("LABEL %%ord_end_%d\n", id);
                 printf("PUSHS GF@%%tmp_result\n");
             }
+            else if (strcmp(part->FunctionCall.name, "toInt") == 0) {
+                push_args(&part->FunctionCall.arguments);
+                printf("POPS GF@%%tmp_op1\n");
+                printf("FLOAT2INT GF@%%tmp_result GF@%%tmp_op1\n");
+                printf("PUSHS GF@%%tmp_result\n");
+            }
+            else if (strcmp(part->FunctionCall.name, "toStr") == 0) {
+                static int tostr_cnt = 0;
+                int id = tostr_cnt++;
+
+                push_args(&part->FunctionCall.arguments);
+                printf("POPS GF@%%tmp_op1\n");
+                printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                
+                //zjisteni typu
+                printf("JUMPIFEQ %%tostr_int_%d GF@%%tmp_cmp string@int\n", id);
+                printf("JUMPIFEQ %%tostr_float_%d GF@%%tmp_cmp string@float\n", id);
+                printf("JUMPIFEQ %%tostr_bool_%d GF@%%tmp_cmp string@bool\n", id);
+                printf("JUMPIFEQ %%tostr_nil_%d GF@%%tmp_cmp string@nil\n", id);
+                
+                //vetev pro string, jen presunuti
+                printf("MOVE GF@%%tmp_result GF@%%tmp_op1\n");
+                printf("JUMP %%tostr_end_%d\n", id);
+                
+                printf("LABEL %%tostr_int_%d\n", id);
+                printf("INT2STR GF@%%tmp_result GF@%%tmp_op1\n");
+                printf("JUMP %%tostr_end_%d\n", id);
+                
+                printf("LABEL %%tostr_float_%d\n", id);
+                printf("FLOAT2STR GF@%%tmp_result GF@%%tmp_op1\n");
+                printf("JUMP %%tostr_end_%d\n", id);
+                
+                //vetev pro Boolean
+                printf("LABEL %%tostr_bool_%d\n", id);
+                printf("JUMPIFEQ %%tostr_bool_true_%d GF@%%tmp_op1 bool@true\n", id);
+                printf("MOVE GF@%%tmp_result string@false\n");
+                printf("JUMP %%tostr_end_%d\n", id);
+                
+                printf("LABEL %%tostr_bool_true_%d\n", id);
+                printf("MOVE GF@%%tmp_result string@true\n");
+                printf("JUMP %%tostr_end_%d\n", id);
+                
+                printf("LABEL %%tostr_nil_%d\n", id);
+                printf("MOVE GF@%%tmp_result string@()\n");
+                
+                printf("LABEL %%tostr_end_%d\n", id);
+                printf("PUSHS GF@%%tmp_result\n");
+            }
             else {
                  //TODO
             }
