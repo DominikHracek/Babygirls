@@ -18,7 +18,6 @@ static void reset_declared_vars(void) {
 //dopredna deklarace (funkce se volaji navzajem)
 static void generate_expression_stack(ArithmeticPart *part);
 static void print_string_escape(const char *str);
-static int  generate_ast_nodes(Ast *ast);
 
 //pomocna funkce pro vypis retezce
 void print_string_escape(const char *str) {
@@ -438,11 +437,20 @@ void generate_arithmetic(ArithmeticPart expr, const char *target_var) {
 }
 
 //funkce k prochazeni uzlu stromu
-int generate_ast_nodes(Ast *ast) {
+int generate_ast_nodes(Ast *ast, int keep_last) {
+    //kdyz blok uplne prazdny, navrat Unit
+    if (ast->length == 0) {
+        if (keep_last) printf("PUSHS nil@nil\n");
+        return 0;
+    }
     for (int i = 0; i < ast->length; i++) {
         AstPart part = ast->parts[i];
+        int is_last = (i == ast->length - 1); //zda je to posledni prikaz v bloku
+        int push_nil = 0; //pomocna promenna, kdyz je posledni prikaz definice/cyklus
         switch(part.tag){
             case Import:
+                if (is_last && keep_last)
+                    push_nil = 1;
                 break;
 
             case Statement:
@@ -457,25 +465,66 @@ int generate_ast_nodes(Ast *ast) {
                         generate_expression_stack(&part.Statement.right_side);
                         printf("POPS " VAR_FRAME "@%s\n", part.Statement.left_side->Identifier.name);
                     }
+                    if (is_last && keep_last)
+                        push_nil = 1; //prirazeni nevraci hodnotu, vlozeni nil
                 } else {
                     //jen samostatny vyraz, vysledek se ulozi do pomocne promenne a zahodi
                     generate_expression_stack(&part.Statement.right_side);
-                    printf("POPS GF@%%tmp_discard\n");
+                    if (!is_last || !keep_last) {
+                        printf("POPS GF@%%tmp_discard\n");
+                    }
                 }   
                 break;
-
+            
             case While: {
                 static int while_counter = 0;
-                int id = while_counter++;
-                printf("LABEL %%while_start_%d\n", id);
+                int current_while = while_counter++;
+                printf("LABEL %%while_start_%d\n", current_while);
                 generate_expression_stack(&part.While.condition->Arithmetic);
                 printf("PUSHS bool@false\n");
-                printf("JUMPIFEQS %%while_end_%d\n", id);
-                generate_ast_nodes(&part.While.body);
-                printf("JUMP %%while_start_%d\n", id);
-                printf("LABEL %%while_end_%d\n", id);
+                printf("JUMPIFEQS %%while_end_%d\n", current_while);
+                generate_ast_nodes(&part.While.body, 0); //vnitrek while se nevraci
+                printf("JUMP %%while_start_%d\n", current_while);
+                printf("LABEL %%while_end_%d\n", current_while);
+                if (is_last && keep_last)
+                    push_nil = 1; // While nevraci hodnotu, vkladame nil
                 break;
             }
+
+            case Function: {
+                printf("LABEL $%%func_%s\n", part.Function.signature.name);
+                reset_declared_vars(); //vyprazdneni mnoziny dekl. promennych pro novou funkci
+
+                //preklopeni parametru z tf na lf
+                for (int p = 0; p < part.Function.signature.args.length; p++) {
+                    const char *param_name = part.Function.signature.args.items[p].name;
+                    if (declared_count < MAX_VARS) { //registrace do seznamu, at ho declare_vars_ast neudela znovu
+                        declared_vars[declared_count++] = param_name;
+                    }
+                    printf("DEFVAR " VAR_FRAME "@%s\n", param_name);
+                    printf("MOVE " VAR_FRAME "@%s " VAR_FRAME "@%%arg_%d\n", param_name, p);
+                }
+                declare_vars_ast(&part.Function.body); //zalozeni vsech lokalnich promennych predem
+                //vygenerovani samotneho tela funkce (s parametrem 1 = nech posledni hodnotu na zasobniku)
+                generate_ast_nodes(&part.Function.body, 1);
+                if (part.Function.signature.return_type == DataType_Unit) {
+                    printf("POPS GF@%%tmp_discard\n");
+                    printf("PUSHS nil@nil\n");
+                }
+                
+                //uklizeni ramce, navrat odkud zavolal call
+                printf("POPFRAME\n");
+                printf("RETURN\n");
+                break;
+            }
+
+            default:
+                if (is_last && keep_last) //TODO case if
+                    push_nil = 1;
+                break;
+        }
+        if (push_nil) {
+            printf("PUSHS nil@nil\n"); //kdyz by byl posledni prikaz blok nebo prirazeni
         }
     }
     return 0;
@@ -494,15 +543,26 @@ int generate_code(Ast *ast) {
     printf("DEFVAR GF@%%tmp_op3\n");
     printf("DEFVAR GF@%%tmp_len\n");
     printf("DEFVAR GF@%%tmp_char\n");
+
+    reset_declared_vars();
+    int has_main = 0;
+
     for (int i = 0; i < ast->length; i++) { //nejprve zavolani vstupni fce main
         if (ast->parts[i].tag == Function && ast->parts[i].Function.signature.is_main) {
             printf("CREATEFRAME\n");
             printf("PUSHFRAME\n");
             printf("CALL $%%func_%s\n", ast->parts[i].Function.signature.name);
+            printf("EXIT int@0\n"); //kdyz main skonci, program se ihned ukonci
             break;
         }
     }  
     
-    printf("EXIT int@0\n"); //ukonceni celeho programu
-    return generate_ast_nodes(ast);
+    //TODO: pozdeji smazat, nakonec musi mit main
+    if (has_main == 0) {
+        printf("CREATEFRAME\n");
+        printf("PUSHFRAME\n");
+        declare_vars_ast(ast);
+    }
+
+    return generate_ast_nodes(ast, 0);
 }
