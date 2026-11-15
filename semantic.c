@@ -12,8 +12,7 @@
 // from parser call a function for counting @main and evaluate it
 int semantic_parse(Parser *self) {
     if (self->main_found != 1) {
-        fprintf(stderr, "Main checking failed\n");
-        return 1; // error - there should be only one main
+        return UNDEFINED_SEMANTICS;
     }
     return 0;
 }
@@ -25,7 +24,7 @@ static int function_handling(Parser *self, AstPart function) {
          (function.Function.signature.return_type != DataType_Unit))) {
         fprintf(stderr, "error - main does have parameters or does not return Unit\n");
 
-        return 1; // error - main does have parameters or does not return Unit
+        return INVALID_FUNCTION_ARGUMENTS;
     }
 
     // for every parameter of the function i create a element and store its attributes
@@ -40,7 +39,7 @@ static int function_handling(Parser *self, AstPart function) {
         HashtableEntry *element = malloc(sizeof(HashtableEntry));
         if (element == NULL) {
             fprintf(stderr, "Error allocting vector elemenet\n");
-            return 1; // malloc error
+            return INTERNAL_ERROR;
         }
         element->tag = HashtableEntry_Variable;
         element->Variable.mut = 0;
@@ -51,15 +50,16 @@ static int function_handling(Parser *self, AstPart function) {
             free(element->Variable.name);
             free(element);
             fprintf(stdout, "Name of the parameter in argument is NULL\n");
-            return 1;
+            return INVALID_FUNCTION_ARGUMENTS;
         }
         hashtable_insert(&self->hash_table, element);
     }
 
     //  Function or main function are valid so enter function body
     //  Go over funciton body and analyze each tag
-    if (analyze_ast(self, &function.Function.body) != 0) {
-        return 1; // body returned an error
+    int result = analyze_ast(self, &function.Function.body);
+    if (result != 0) {
+        return result; // body returned specific error code
     }
     return 0; // no errors in the body and in the function itself
 }
@@ -148,59 +148,13 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
     }
     return 0;
 }
-/*int operation_handling(Parser *self, ArithmeticPart arithmetic, DataType *resulting_data_type) {
-    switch (arithmetic.Operation) {
-    case operation:
-        DataType left_side_data_type;
-        int left_side_operation =
-            operation_handling(self, arithmetic.left_side, &left_side_data_type);
-        if (left_side_operation != 0) {
-            return left_side_operation;
-        }
 
-        DataType right_side_data_type;
-        int right_side_operation =
-            operation_handling(self, arithmetic.left_side, &right_side_data_type);
-        if (right_side_operation != 0) {
-            return right_side_operation;
-        }
-
-        if (!is_compatible(&left_side_operation, &right_side_operation)) {
-            return 1;
-        }
-        *resulting_data_type = left_side_operation;
-        break;
-    case Int:
-        *resulting_data_type = DataType_Int;
-        break;
-    case Double:
-        *resulting_data_type = DataType_Double;
-        break;
-    }
-}*/
 // this function goes through the right side of the statement
 // it returns 0 if all went well or error code values. It also indireclty returns modified pointer
 // with value of right side expression datatype
 int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expression_datatype) {
+    int result = 0;
     switch (arithmetic->tag) {
-        //========================================================================================
-    case ArithmeticPart_Operation:
-        // operation_handling(self, arithmetic, &expression_datatype);
-        break;
-        //========================================================================================
-
-    case ArithmeticPart_Identifier:
-        // handle like identifier on left side
-        // look up name, if its in HT continue
-        // if not in HT then error
-        break;
-        //========================================================================================
-
-    case ArithmeticPart_FunctionCall:
-        // let it slide for now
-        break;
-        //========================================================================================
-
     case ArithmeticPart_Int:
         *expression_datatype = DataType_Int;
         break;
@@ -213,13 +167,82 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
     case ArithmeticPart_Unit:
         *expression_datatype = DataType_Unit;
         break;
+    case ArithmeticPart_Operation:
+        // i have to run operation recursion and get data type on the right side and then on the
+        // left side of the expression
+        // then i compare them together, see if the type is compatible and return type of expression
+        DataType left, right;
+        // I call the funciton one more time to go over operation left side
+        result = expression_type(self, arithmetic->Operation.right_side, &right);
+        if (result != 0) {
+            return result;
+        }
+        result = expression_type(self, arithmetic->Operation.left_side, &left);
+        if (result != 0) {
+            return result;
+        }
+        // TODO COMPARE FUNCTION FOR TYPE CONVERSION
+        if (left != right) {
+            return INCOMPATIBLE_TYPES;
+        }
+        // for every of these operations applies one rule
+        switch (arithmetic->Operation.operation) {
+        case Operation_Addition:
+        case Operation_Subtraction:
+        case Operation_Multiplication:
+        case Operation_Division:
+            // only Int or Double data type can have these operations
+            if ((left != DataType_Int) && (left != DataType_Double)) {
+                return INCOMPATIBLE_TYPES;
+            }
+            *expression_datatype = left;
+            break;
+            /*case Operation_Less:
+        case Operation_LessEqual:
+        case Operation_Greater:
+        case Operation_GreaterEqual:
+        case Operation_Equal:
+        case Operation_NotEqual:
+            // only Int or Double data type can have these operations
+            if (left != DataType_Int && left != DataType_Double)
+                return INCOMPATIBLE_TYPES;
+            // the operation itself is of boolean data type so i should return bool
+            *expression_datatype = DataType_Bool;
+            break;
+        case Operation_And:
+        case Operation_Or:
+            if (left != DataType_Bool)
+                return INCOMPATIBLE_TYPES;
+            *expression_datatype = DataType_Bool;*/
+        }
+        break;
+
+    case ArithmeticPart_Identifier:
+        // look up name, if its in HT continue
+        long index = 0;
+        HashtableEntry *entry =
+            hashtable_get(&self->hash_table, arithmetic->Identifier.name, &index);
+        // if it is not in HT or is but has different tag then error
+        if (entry == NULL || entry->tag != HashtableEntry_Variable) {
+            return UNDEFINED_SEMANTICS;
+        } // if the identifier is in the HT then we return data type of identifier
+        *expression_datatype = variable_type(entry);
+        break;
+        //========================================================================================
+
+    case ArithmeticPart_FunctionCall:
+        // let it slide for now
+        break;
+        //========================================================================================
     }
 
     return 0;
 }
+
 // statement evaluation
 int statement_handling(Parser *self, AstPart statement) {
     DataType rightside_datatype;
+    int result = 0;
     // calling function that checks the expression on the right side of the statement
     int value = expression_type(self, &statement.Statement.right_side, &rightside_datatype);
     if (value != 0) {
@@ -231,7 +254,6 @@ int statement_handling(Parser *self, AstPart statement) {
     if (ls == NULL) {
         return 0;
     }
-    int result = 0;
     switch (statement.Statement.left_side->tag) {
     case StatementLeftSide_VariableDefinition:
         result =
@@ -252,41 +274,34 @@ int statement_handling(Parser *self, AstPart statement) {
 }
 // Function which geos over vector of parsed elements and determines their tag
 int analyze_ast(Parser *self, Ast *ast) {
+    int result = 0;
     for (int i = 0; i < ast->length; i++) {
         switch (ast->parts[i].tag) {
         case Function:
             // if the function returns non-zero value the condition will pass and it will return
             // 0
-            if (function_handling(self, ast->parts[i])) {
-                fprintf(stdout,
-                        "error in the body or directly in function definition/declaration\n");
+            result = function_handling(self, ast->parts[i]);
+            if (result != 0) {
 
-                return 1; // error in the body or directly in function definition/declaration
+                return result; // error in the body or directly in function definition/declaration
             }
-
             break;
         case Import:
             // strcmp returns 0 if both strings are the same
             if (strcmp(ast->parts[i].Import.name, "ifj26.*") != 0) {
-                fprintf(stderr, "Import string should be  ifj26.* \n");
-                return 1;
+                return UNDEFINED_SEMANTICS;
             }
             break;
-            // Might as well delete it entirely since i never really call the variable tag in my
-            // code or in parser. Statement has only right and left side
-            /*case Variable:
-            if (variable_handling(self, ast->parts[i]) == NULL) {
-                return 1; // left side has a problem
-            }
-            break;*/
+
         case While:
             break;
         case Statement:
-            // when  I have None on my left side in case " 5 " then I just check "are you None"
-            // and if so i do not call variable handling i just skip it
+            result = statement_handling(self, ast->parts[i]);
+            if (result != 0) {
+                return 1;
+            }
             break;
-        case Arithmetic:
-            break;
+
         case If:
             break;
         }
