@@ -3,6 +3,9 @@
 #include "hashtable.h"
 #include <string.h>
 
+//ramec, ve kterem jsou ulozene uzivatelske promenne
+#define VAR_FRAME "LF"
+
 //pomocna funkce pro vypis retezce
 void print_string_escape(const char *str) {
     if (str == NULL) return;
@@ -43,7 +46,7 @@ void generate_expression_stack(ArithmeticPart *part) {
             break;
 
         case ArithmeticPart_Identifier:
-            printf("PUSHS GF@%s\n", part->Identifier.name);
+            printf("PUSHS " VAR_FRAME "@%s\n", part->Identifier.name);
             break;
         
         case ArithmeticPart_String:
@@ -380,10 +383,33 @@ void generate_expression_stack(ArithmeticPart *part) {
 }
 }
 
+//vypis DEFVAR pro vsechny definice v bloku (vcetne vnorenych)
+static void declare_vars(Ast *ast) {
+    for (int i = 0; i < ast->length; i++) {
+        AstPart *p = &ast->parts[i];
+        switch (p->tag) {
+            case Statement:
+                if (p->Statement.left_side != NULL &&
+                    p->Statement.left_side->tag == StatementLeftSide_VariableDefinition) {
+                    printf("DEFVAR " VAR_FRAME "@%s\n", p->Statement.left_side->VariableDefinition.name);
+                }
+                break;
+            case While: 
+                declare_vars(&p->While.body); 
+                break;
+            case If:    
+                declare_vars(&p->If.body);    
+                break;
+            default: 
+                break;
+        }
+    }
+}
+
 //pomocna funkce pro zpracovani prave strany (vyrazu) a jeji ulozeni do cile
 void generate_arithmetic(ArithmeticPart expr, const char *target_var) {
     generate_expression_stack(&expr);
-    printf("POPS GF@%s\n", target_var);
+    printf("POPS " VAR_FRAME "@%s\n", target_var);
 }
 
 //funkce k prochazeni uzlu stromu
@@ -423,17 +449,21 @@ int generate_ast_nodes(Ast *ast) {
                 
             case Statement:
                 if (part.Statement.left_side != NULL) {
-                    if (part.Statement.left_side->tag == StatementLeftSide_VariableDefinition) { //pokud je to definice (val/var) nutno defvar
-                        printf("DEFVAR GF@%s\n", part.Statement.left_side->VariableDefinition.name);
-                        generate_arithmetic(part.Statement.right_side, part.Statement.left_side->VariableDefinition.name);
+                    //je to def. nove promenne (val/var)
+                    if (part.Statement.left_side->tag == StatementLeftSide_VariableDefinition) {
+                        generate_expression_stack(&part.Statement.right_side);
+                        printf("POPS " VAR_FRAME "@%s\n", part.Statement.left_side->VariableDefinition.name);
                     } 
-                    else { //jinak je to prirazeni do existujici
-                        generate_arithmetic(part.Statement.right_side, part.Statement.left_side->Identifier.name);
+                    //je to jenom prirazeni do existujici promenne
+                    else if (part.Statement.left_side->tag == StatementLeftSide_Identifier) {
+                        generate_expression_stack(&part.Statement.right_side);
+                        printf("POPS " VAR_FRAME "@%s\n", part.Statement.left_side->Identifier.name);
                     }
                 } else {
+                    //jen samostatny vyraz, vysledek se ulozi do pomocne promenne a zahodi
                     generate_expression_stack(&part.Statement.right_side);
                     printf("POPS GF@%%tmp_discard\n");
-                }
+                }   
                 break;
 
             case While: {
@@ -468,5 +498,15 @@ int generate_code(Ast *ast) {
     printf("DEFVAR GF@%%tmp_op3\n");
     printf("DEFVAR GF@%%tmp_len\n");
     printf("DEFVAR GF@%%tmp_char\n");
+    for (int i = 0; i < ast->length; i++) { //nejprve zavolani vstupni fce main
+        if (ast->parts[i].tag == Function && ast->parts[i].Function.signature.is_main) {
+            printf("CREATEFRAME\n");
+            printf("PUSHFRAME\n");
+            printf("CALL $%%func_%s\n", ast->parts[i].Function.signature.name);
+            break;
+        }
+    }
+    
+    printf("EXIT int@0\n"); //ukonceni celeho programu
     return generate_ast_nodes(ast);
 }
