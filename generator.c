@@ -70,7 +70,7 @@ void generate_expression_stack(ArithmeticPart *part) {
                         printf("LABEL %%print_end_%d\n", cur_pv);
                     }
                 }
-                printf("PUSHS nil@nil\n"); // Print vraci Unit
+                printf("PUSHS nil@nil\n"); //print vraci unit
             }
 
             else if (strcmp(part->FunctionCall.name, "readInt") == 0) {
@@ -119,8 +119,8 @@ void generate_expression_stack(ArithmeticPart *part) {
                 static int ord_cnt = 0;
                 int id = ord_cnt++;
                 push_args(&part->FunctionCall.arguments);
-                printf("POPS GF@%%tmp_op2\n"); // index
-                printf("POPS GF@%%tmp_op1\n"); // retezec
+                printf("POPS GF@%%tmp_op2\n"); 
+                printf("POPS GF@%%tmp_op1\n"); 
                 printf("STRLEN GF@%%tmp_cmp GF@%%tmp_op1\n");
                 printf("LT GF@%%tmp_result GF@%%tmp_op2 int@0\n");
                 printf("JUMPIFEQ %%ord_fail_%d GF@%%tmp_result bool@true\n", id);
@@ -133,9 +133,8 @@ void generate_expression_stack(ArithmeticPart *part) {
                 printf("LABEL %%ord_end_%d\n", id);
                 printf("PUSHS GF@%%tmp_result\n");
             }
-            // ZDE PŘIJDE VOLÁNÍ UŽIVATELSKÝCH FUNKCÍ (CREATEFRAME atd.)
             else {
-                 // zatim prazdne
+                 //TODO
             }
             break;
 
@@ -325,7 +324,13 @@ int generate_ast_nodes(Ast *ast) {
                 
             case Statement:
                 if (part.Statement.left_side != NULL) {
-                    generate_arithmetic(part.Statement.right_side, part.Statement.left_side->Variable.name);
+                    if (part.Statement.left_side->tag == StatementLeftSide_VariableDefinition) { //pokud je to definice (val/var) nutno defvar
+                        printf("DEFVAR GF@%s\n", part.Statement.left_side->VariableDefinition.name);
+                        generate_arithmetic(part.Statement.right_side, part.Statement.left_side->VariableDefinition.name);
+                    } 
+                    else { //jinak je to prirazeni do existujici
+                        generate_arithmetic(part.Statement.right_side, part.Statement.left_side->Identifier.name);
+                    }
                 } else {
                     generate_expression_stack(&part.Statement.right_side);
                     printf("POPS GF@%%tmp_discard\n");
@@ -335,19 +340,16 @@ int generate_ast_nodes(Ast *ast) {
             case While: {
                 static int while_counter = 0;
                 int current_while = while_counter++;
-                printf("DEFVAR GF@%%while_cond_%d\n", current_while); //zalozeni docasne var pro vysledek podminky tohohle konkretniho cyklu
                 printf("LABEL while_start_%d\n", current_while);
                 char cond_var[32];
-                sprintf(cond_var, "%%while_cond_%d", current_while); //ulozeni vysledku do docasne promenne
+                snprintf(cond_var, sizeof(cond_var), "%%tmp_cond");
                 generate_arithmetic(part.While.condition->Arithmetic, cond_var);
-                printf("JUMPIFEQ while_end_%d GF@%s bool@false\n", current_while, cond_var); //podm. skok na konec, kdyz podm. false
-                generate_ast_nodes(&part.While.body); //rek. volani pro generovani tela cyklu
-                printf("JUMP while_start_%d\n", current_while);
-                printf("LABEL while_end_%d\n", current_while);
+                printf("JUMPIFEQ %%while_end_%d GF@%s bool@false\n", current_while, cond_var);
+                generate_ast_nodes(&part.While.body);
+                printf("JUMP %%while_start_%d\n", current_while);
+                printf("LABEL %%while_end_%d\n", current_while);
                 break;
             }
-            default:
-                break;
         }
     }
     return 0;
@@ -355,6 +357,7 @@ int generate_ast_nodes(Ast *ast) {
 
 int generate_code(Ast *ast) {
     printf(".IFJcode26\n");     //povinna hlavicka
+    printf("DEFVAR GF@%%tmp_cond\n"); //globani promenna pro podminky
     printf("DEFVAR GF@%%tmp_read\n"); //zalozeni pomocne promenne pro cteni z klavesnice
     printf("DEFVAR GF@%%tmp_result\n"); //zalozeni pomoc. prom. pro vysledky text. operaci
     //pridano pro overovani nekolika casti
