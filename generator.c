@@ -507,7 +507,7 @@ int generate_ast_nodes(Ast *ast, int keep_last) {
                 declare_vars_ast(&part.Function.body); //zalozeni vsech lokalnich promennych predem
                 //vygenerovani samotneho tela funkce (s parametrem 1 = nech posledni hodnotu na zasobniku)
                 generate_ast_nodes(&part.Function.body, 1);
-                if (part.Function.signature.return_type == DataType_Unit) {
+                if (part.Function.signature.return_type == DataType_Unit) { //TODO bez navratoveho typu
                     printf("POPS GF@%%tmp_discard\n");
                     printf("PUSHS nil@nil\n");
                 }
