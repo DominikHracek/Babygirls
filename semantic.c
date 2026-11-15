@@ -1,18 +1,3 @@
-// TODO after Dominik handles it's dynamics
-/*int function_call(AstPart call) {
-    // itterate over arguments of the funciton, look up their data type and comapre it to
-    their data
-    // type
-    for (int i = 0; i < function.Function.signature.args->length; i++) {
-        function_sig = hashtable.get(function_call.name);
-        if function_sig.args.length != function_call.args.length { return 1}
-        for arg in function_call.args {
-                if function_sig
-                    [arg] != fn_call[arg].type{return 1}
-            }
-            }
-    return 0;
-    }*/
 // strdup
 #define _POSIX_C_SOURCE 200809L
 
@@ -81,8 +66,8 @@ static int function_handling(Parser *self, AstPart function) {
 
 // function that handles VariableDefinition in statements and returns results of comparison
 // between right and left side of the statement
-static int define_variable(Parser *self, StatementLeftSide *definition,
-                           DataType rightside_datatype) {
+static int variable_definition_handling(Parser *self, StatementLeftSide *definition,
+                                        DataType rightside_datatype) {
     // no data type was written in the definition: return <exp>, printf(..), m+1,var result = 1
     if (definition->VariableDefinition.data_type != NULL) {
         DataType left_side_datatype = *definition->VariableDefinition.data_type;
@@ -143,8 +128,8 @@ static DataType variable_type(HashtableEntry *entry) {
 }
 // function that handles VariableIdentifier in statements and returns results of comparison
 // between right and left side of the statement
-static int assign_variable(Parser *self, StatementLeftSide *identication,
-                           DataType rightside_datatype) {
+static int variable_identifier_handling(Parser *self, StatementLeftSide *identication,
+                                        DataType rightside_datatype) {
     // now we look at the the variable name and conclude if it is in HT
     long index;
     HashtableEntry *entry =
@@ -163,15 +148,108 @@ static int assign_variable(Parser *self, StatementLeftSide *identication,
     }
     return 0;
 }
-// statement evaluation
-/*int statement_handling(Parser *self, AstPart statement) {
-    DataType rightside_datatype;
+/*int operation_handling(Parser *self, ArithmeticPart arithmetic, DataType *resulting_data_type) {
+    switch (arithmetic.Operation) {
+    case operation:
+        DataType left_side_data_type;
+        int left_side_operation =
+            operation_handling(self, arithmetic.left_side, &left_side_data_type);
+        if (left_side_operation != 0) {
+            return left_side_operation;
+        }
 
-    switch () {}
+        DataType right_side_data_type;
+        int right_side_operation =
+            operation_handling(self, arithmetic.left_side, &right_side_data_type);
+        if (right_side_operation != 0) {
+            return right_side_operation;
+        }
+
+        if (!is_compatible(&left_side_operation, &right_side_operation)) {
+            return 1;
+        }
+        *resulting_data_type = left_side_operation;
+        break;
+    case Int:
+        *resulting_data_type = DataType_Int;
+        break;
+    case Double:
+        *resulting_data_type = DataType_Double;
+        break;
+    }
+}*/
+// this function goes through the right side of the statement
+// it returns 0 if all went well or error code values. It also indireclty returns modified pointer
+// with value of right side expression datatype
+int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expression_datatype) {
+    switch (arithmetic->tag) {
+        //========================================================================================
+    case ArithmeticPart_Operation:
+        // operation_handling(self, arithmetic, &expression_datatype);
+        break;
+        //========================================================================================
+
+    case ArithmeticPart_Identifier:
+        // handle like identifier on left side
+        // look up name, if its in HT continue
+        // if not in HT then error
+        break;
+        //========================================================================================
+
+    case ArithmeticPart_FunctionCall:
+        // let it slide for now
+        break;
+        //========================================================================================
+
+    case ArithmeticPart_Int:
+        *expression_datatype = DataType_Int;
+        break;
+    case ArithmeticPart_Double:
+        *expression_datatype = DataType_Double;
+        break;
+    case ArithmeticPart_String:
+        *expression_datatype = DataType_String;
+        break;
+    case ArithmeticPart_Unit:
+        *expression_datatype = DataType_Unit;
+        break;
+    }
 
     return 0;
-}*/
+}
+// statement evaluation
+int statement_handling(Parser *self, AstPart statement) {
+    DataType rightside_datatype;
+    // calling function that checks the expression on the right side of the statement
+    int value = expression_type(self, &statement.Statement.right_side, &rightside_datatype);
+    if (value != 0) {
+        return value;
+    }
 
+    // check if left side is None
+    StatementLeftSide *ls = statement.Statement.left_side;
+    if (ls == NULL) {
+        return 0;
+    }
+    int result = 0;
+    switch (statement.Statement.left_side->tag) {
+    case StatementLeftSide_VariableDefinition:
+        result =
+            variable_definition_handling(self, statement.Statement.left_side, rightside_datatype);
+        if (result != 0) {
+            return result;
+        }
+        break;
+    case StatementLeftSide_Identifier:
+        result =
+            variable_identifier_handling(self, statement.Statement.left_side, rightside_datatype);
+        if (result != 0) {
+            return result;
+        }
+        break;
+    }
+    return 0;
+}
 // Function which geos over vector of parsed elements and determines their tag
 int analyze_ast(Parser *self, Ast *ast) {
     for (int i = 0; i < ast->length; i++) {
