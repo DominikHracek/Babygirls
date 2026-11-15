@@ -181,6 +181,39 @@ void generate_expression_stack(ArithmeticPart *part) {
                 printf("LABEL %%tostr_end_%d\n", id);
                 printf("PUSHS GF@%%tmp_result\n");
             }
+            else if (strcmp(part->FunctionCall.name, "subStr") == 0) {
+                static int substr_cnt = 0; int id = substr_cnt++;
+                push_args(&part->FunctionCall.arguments);
+                printf("POPS GF@%%tmp_op3\n");                     //konec
+                printf("POPS GF@%%tmp_op2\n");                     //start
+                printf("POPS GF@%%tmp_op1\n");                     //hodnota
+                printf("STRLEN GF@%%tmp_len GF@%%tmp_op1\n");
+
+                printf("LT GF@%%tmp_cmp GF@%%tmp_op2 int@0\n");              //start < 0
+                printf("JUMPIFEQ %%substr_err_%d GF@%%tmp_cmp bool@true\n", id);
+                printf("LT GF@%%tmp_cmp GF@%%tmp_op3 int@0\n");              //konec < 0
+                printf("JUMPIFEQ %%substr_err_%d GF@%%tmp_cmp bool@true\n", id);
+                printf("GT GF@%%tmp_cmp GF@%%tmp_op2 GF@%%tmp_op3\n");       //start > end
+                printf("JUMPIFEQ %%substr_err_%d GF@%%tmp_cmp bool@true\n", id);
+                printf("LT GF@%%tmp_cmp GF@%%tmp_op2 GF@%%tmp_len\n");       //start >= len
+                printf("JUMPIFEQ %%substr_err_%d GF@%%tmp_cmp bool@false\n", id);
+                printf("GT GF@%%tmp_cmp GF@%%tmp_op3 GF@%%tmp_len\n");       //konec > len
+                printf("JUMPIFEQ %%substr_err_%d GF@%%tmp_cmp bool@true\n", id);
+
+                printf("MOVE GF@%%tmp_result string@\n");
+                printf("LABEL %%substr_loop_%d\n", id);
+                printf("JUMPIFEQ %%substr_end_%d GF@%%tmp_op2 GF@%%tmp_op3\n", id);
+                printf("GETCHAR GF@%%tmp_char GF@%%tmp_op1 GF@%%tmp_op2\n");
+                printf("CONCAT GF@%%tmp_result GF@%%tmp_result GF@%%tmp_char\n");
+                printf("ADD GF@%%tmp_op2 GF@%%tmp_op2 int@1\n");
+                printf("JUMP %%substr_loop_%d\n", id);
+                printf("LABEL %%substr_end_%d\n", id);
+                printf("PUSHS GF@%%tmp_result\n");
+                printf("JUMP %%substr_done_%d\n", id);
+                printf("LABEL %%substr_err_%d\n", id);
+                printf("EXIT int@40\n");
+                printf("LABEL %%substr_done_%d\n", id);
+            }
             else {
                  //TODO
             }
@@ -431,5 +464,9 @@ int generate_code(Ast *ast) {
     printf("DEFVAR GF@%%tmp_op2\n"); 
     printf("DEFVAR GF@%%tmp_cmp\n"); 
     printf("DEFVAR GF@%%tmp_discard\n"); //zalozeni promenne pro zahozeny vysledek
+    //pridano pro substr
+    printf("DEFVAR GF@%%tmp_op3\n");
+    printf("DEFVAR GF@%%tmp_len\n");
+    printf("DEFVAR GF@%%tmp_char\n");
     return generate_ast_nodes(ast);
 }
