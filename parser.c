@@ -354,6 +354,21 @@ void free_data_type_with_value(DataTypeWithValue *data_type) {
     }
 }
 
+int create_unknown_variable_data_type(DataType *data_type,
+                                      VariableDataType **variable_data_type) {
+    if (data_type == NULL) {
+        *variable_data_type = NULL;
+        return 0;
+    }
+    *variable_data_type = malloc(sizeof(VariableDataType));
+    if (*variable_data_type == NULL) {
+        return 1;
+    }
+    (*variable_data_type)->tag = Unknown;
+    (*variable_data_type)->Unknown = *data_type;
+    return 0;
+}
+
 void free_variable_data_type(VariableDataType *variable_data_type) {
     if (variable_data_type->tag == Known) {
         free_data_type_with_value(&variable_data_type->Known);

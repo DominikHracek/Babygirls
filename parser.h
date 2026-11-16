@@ -315,6 +315,9 @@ int data_type_with_value_from_token(Parser *self, const Token *token,
 
 void free_data_type_with_value(DataTypeWithValue *data_type);
 
+int create_unknown_variable_data_type(DataType *data_type,
+                                      VariableDataType **variable_data_type);
+
 void free_variable_data_type(VariableDataType *variable_data_type);
 
 int arithmetic_part_from_token(Parser *self, Token *token,
