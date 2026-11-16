@@ -15,8 +15,20 @@ static void reset_declared_vars(void) {
     declared_count = 0;
 }
 
+//pomocna funkce pro konverzi vrcholu zasobniku na float
+static void emit_coerce_to_double(void) {
+    static int cnt = 0; 
+    int id = cnt++;
+    printf("POPS GF@%%tmp_op1\n");
+    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+    printf("JUMPIFNEQ %%coerce_%d GF@%%tmp_cmp string@int\n", id);
+    printf("INT2FLOAT GF@%%tmp_op1 GF@%%tmp_op1\n");
+    printf("LABEL %%coerce_%d\n", id);
+    printf("PUSHS GF@%%tmp_op1\n");
+}
+
 //dopredna deklarace (funkce se volaji navzajem)
-static void generate_expression_stack(ArithmeticPart *part);
+static int generate_expression_stack(ArithmeticPart *part);
 static void print_string_escape(const char *str);
 
 //pomocna funkce pro vypis retezce
@@ -46,8 +58,8 @@ static void push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argumen
 }
 
 //rekurzivni funkce pro zpracovani vyrazu pres zasobnik
-static void generate_expression_stack(ArithmeticPart *part) {
-    if (part == NULL) return;
+static int generate_expression_stack(ArithmeticPart *part) {
+    if (part == NULL) return 0;
     switch (part->tag) {
         case ArithmeticPart_Int:
             printf("PUSHS int@%d\n", part->Int.value);
@@ -248,8 +260,10 @@ static void generate_expression_stack(ArithmeticPart *part) {
             break;
 
         case ArithmeticPart_Operation:
-            generate_expression_stack(part->Operation.left_side);
-            generate_expression_stack(part->Operation.right_side);
+            if (generate_expression_stack(part->Operation.left_side) != 0)
+                return 99;
+            if (generate_expression_stack(part->Operation.right_side) != 0)
+                return 99;
             switch (part->Operation.operation) {
                 case Operation_Addition: {
                     static int add_cnt = 0;
@@ -403,9 +417,14 @@ static void generate_expression_stack(ArithmeticPart *part) {
 
                 default:
                     break;
+        }
+        break;
+
+    default:
+            fprintf(stderr, "Generátor: Neznámý typ výrazu!\n");
+            return 99;
     }
-    break;
-}
+    return 0;
 }
 
 //zkontroluje, jestli uz jmeno neni deklarovane, kdyz ne, vypise DEFVAR a zapamatuje si ho
@@ -463,12 +482,19 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                 if (part.Statement.left_side != NULL) {
                     //je to def. nove promenne (val/var)
                     if (part.Statement.left_side->tag == StatementLeftSide_VariableDefinition) {
-                        generate_expression_stack(&part.Statement.right_side);
+                        if (generate_expression_stack(&part.Statement.right_side) != 0)
+                            return 99; //pripadna chyba
+                        //kontrola konverze,kdyz promenna typu double, nutny prevod
+                        if (part.Statement.left_side->VariableDefinition.data_type != NULL &&
+                            *part.Statement.left_side->VariableDefinition.data_type == DataType_Double) {
+                            emit_coerce_to_double();
+                        }
                         printf("POPS " VAR_FRAME "@%s\n", part.Statement.left_side->VariableDefinition.name);
                     } 
                     //je to jenom prirazeni do existujici promenne
                     else if (part.Statement.left_side->tag == StatementLeftSide_Identifier) {
-                        generate_expression_stack(&part.Statement.right_side);
+                        if (generate_expression_stack(&part.Statement.right_side) != 0)
+                            return 99;
                         printf("POPS " VAR_FRAME "@%s\n", part.Statement.left_side->Identifier.name);
                     }
                     if (is_last && keep_last)
@@ -566,6 +592,9 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                 break;
             }
             */
+           default:
+                fprintf(stderr, "Generátor: Neznámý uzel AST!\n");
+                return 99;
         }
         if (push_nil) {
             printf("PUSHS nil@nil\n"); //kdyz by byl posledni prikaz blok nebo prirazeni
