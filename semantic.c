@@ -1,8 +1,8 @@
+#include "semantic.h"
 #include "symtable.h"
 #define _POSIX_C_SOURCE 200809L
 
 #include "errors.h"
-#include "hashtable.h" //to look up variable attributes
 #include "parser.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +21,6 @@ static int function_handling(Parser *self, AstPart function) {
     if ((function.Function.signature.is_main == 1) &&
         ((function.Function.signature.args.length != 0) ||
          (function.Function.signature.return_type != DataType_Unit))) {
-        fprintf(stderr, "error - main does have parameters or does not return Unit\n");
 
         return INVALID_FUNCTION_ARGUMENTS;
     }
@@ -37,7 +36,6 @@ static int function_handling(Parser *self, AstPart function) {
         // element pointer is allocated as element of the  hash table and I insert it
         Symbol *element = malloc(sizeof(Symbol));
         if (element == NULL) {
-            fprintf(stderr, "Error allocting vector elemenet\n");
             return INTERNAL_ERROR;
         }
         element->tag = Symbol_Variable;
@@ -48,7 +46,6 @@ static int function_handling(Parser *self, AstPart function) {
             create_unknown_variable_data_type(source->data_type, &element->Variable.data_type);
             free(element->Variable.name);
             free(element);
-            fprintf(stdout, "Name of the parameter in argument is NULL\n");
             return INVALID_FUNCTION_ARGUMENTS;
         }
         symtable_insert(self->symtable, element);
@@ -75,22 +72,20 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
         }
     }
     // now we look at the the variable name and conclude if it is in HT
-    long index;
-    Item *lookup_element =
-        hashtable_get(&self->symtable, definition->VariableDefinition.name, &index);
+    Symbol *lookup_element = symtable_get(self->symtable, definition->VariableDefinition.name);
     //  if it is in HT, has tag Variable in HT, we check the indent of the element already in HT
     //  with ours and if that is matching then there is the same instance in HT already
     if (lookup_element != NULL &&
-        (lookup_element->tag == HashtableEntry_Variable &&
+        (lookup_element->tag == Symbol_Variable &&
          lookup_element->Variable.indent == definition->VariableDefinition.indent)) {
         return REDEFINED_SEMANTICS;
     }
     // if not we insert it with the it's data
-    HashtableEntry *entry = malloc(sizeof(HashtableEntry));
+    Symbol *entry = malloc(sizeof(Symbol));
     if (entry == NULL) {
         return INTERNAL_ERROR;
     }
-    entry->tag = HashtableEntry_Variable;
+    entry->tag = Symbol_Variable;
     entry->Variable.mut = definition->VariableDefinition.mutability;
     entry->Variable.indent = definition->VariableDefinition.indent;
     entry->Variable.name =
@@ -102,12 +97,12 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
         free(entry);
         return INTERNAL_ERROR;
     }
-    hashtable_insert(&self->hash_table, entry);
+    symtable_insert(self->symtable, entry);
     return 0;
 }
 
 //  function for decieding data type from a left side in HT
-static DataType variable_type(HashtableEntry *entry) {
+static DataType variable_type(Symbol *entry) {
     // value of variable datatype
     VariableDataType *value = entry->Variable.data_type;
     if (value->tag == Unknown) {
@@ -130,11 +125,9 @@ static DataType variable_type(HashtableEntry *entry) {
 static int variable_identifier_handling(Parser *self, StatementLeftSide *identication,
                                         DataType rightside_datatype) {
     // now we look at the the variable name and conclude if it is in HT
-    long index;
-    HashtableEntry *entry =
-        hashtable_get(&self->hash_table, identication->VariableDefinition.name, &index);
+    Symbol *entry = symtable_get(self->symtable, identication->VariableDefinition.name);
     // if it is not in HT or is but has different tag then error
-    if (entry == NULL || entry->tag != HashtableEntry_Variable) {
+    if (entry == NULL || entry->tag != Symbol_Variable) {
         return UNDEFINED_SEMANTICS;
     }
     // var val handling
@@ -218,11 +211,9 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
 
     case ArithmeticPart_Identifier:
         // look up name, if its in HT continue
-        long index = 0;
-        HashtableEntry *entry =
-            hashtable_get(&self->hash_table, arithmetic->Identifier.name, &index);
+        Symbol *entry = symtable_get(self->symtable, arithmetic->Identifier.name);
         // if it is not in HT or is but has different tag then error
-        if (entry == NULL || entry->tag != HashtableEntry_Variable) {
+        if (entry == NULL || entry->tag != Symbol_Variable) {
             return UNDEFINED_SEMANTICS;
         } // if the identifier is in the HT then we return data type of identifier
         *expression_datatype = variable_type(entry);
@@ -281,6 +272,7 @@ int analyze_ast(Parser *self, Ast *ast) {
             // 0
             result = function_handling(self, ast->parts[i]);
             if (result != 0) {
+                fprintf(stderr, "error in function - %i\n", result);
 
                 return result; // error in the body or directly in function definition/declaration
             }
@@ -288,6 +280,7 @@ int analyze_ast(Parser *self, Ast *ast) {
         case Import:
             // strcmp returns 0 if both strings are the same
             if (strcmp(ast->parts[i].Import.name, "ifj26.*") != 0) {
+                fprintf(stderr, "error - wrong import\n");
                 return UNDEFINED_SEMANTICS;
             }
             break;
@@ -297,7 +290,8 @@ int analyze_ast(Parser *self, Ast *ast) {
         case Statement:
             result = statement_handling(self, ast->parts[i]);
             if (result != 0) {
-                return 1;
+                fprintf(stderr, "error in function - %i\n", result);
+                return result;
             }
             break;
 
