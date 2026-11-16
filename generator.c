@@ -524,10 +524,48 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                 break;
             }
 
-            default:
-                if (is_last && keep_last) //TODO case if
-                    push_nil = 1;
+            case If: {
+                static int if_counter = 0;
+                int current_if = if_counter++;
+                
+                //vyhodnoceni podminky na zasobnik
+                generate_expression_stack(&part.If.condition->Arithmetic);
+                
+                //pokud podminka false, skok do else vetve
+                printf("PUSHS bool@false\n");
+                printf("JUMPIFEQS %%if_else_%d\n", current_if);
+                
+                //then vetev
+                generate_ast_nodes(&part.If.body, 0); 
+                printf("JUMP %%if_end_%d\n", current_if); //po provedeni then preskoceni else
+                
+                //else vetev
+                printf("LABEL %%if_else_%d\n", current_if);
+                
+                //TODO: Odkomentovat az 'else_body' do parser.h
+                // if (part.If.else_body.parts != NULL) {
+                //     generate_ast_nodes(&part.If.else_body, 0); 
+                // }
+                printf("LABEL %%if_end_%d\n", current_if);
+                if (is_last && keep_last) {
+                    push_nil = 1; //podmineny prikaz nevraci hodnotu
+                }
                 break;
+            }
+            // TODO: odkomentovat az parser prida tag 'Return' do AstPartTag
+            /*
+            case Return: { 
+                //vyhodnoceni vyrazu, ktery se ma vratit z funkce
+                generate_expression_stack(&part.Return.right_side); 
+                
+                //pokud funkce co vraci unit, zahodit vysledek a vratit nill
+                // (Toto se musi dodelat, az parser zacne predavat informaci o navratovem typu funkce sem do uzlu)
+
+                printf("POPFRAME\n");
+                printf("RETURN\n");
+                break;
+            }
+            */
         }
         if (push_nil) {
             printf("PUSHS nil@nil\n"); //kdyz by byl posledni prikaz blok nebo prirazeni
