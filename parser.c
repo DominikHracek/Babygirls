@@ -1,9 +1,9 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
-#include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
+#include "symtable.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,7 +18,7 @@ int init_parser(Parser *self) {
     self->has_peeked = 0;
     self->indent = 0;
     self->main_found = 0;
-    if (hashtable_new(&self->hash_table) != 0) {
+    if (symtable_new(&self->symtable) != 0) {
         free(ast_part);
         return 1;
     }
@@ -27,7 +27,7 @@ int init_parser(Parser *self) {
 
 void free_parser(Parser *self) {
     free_ast_vec(&self->ast);
-    hashtable_free(&self->hash_table);
+    symtable_free(self->symtable);
     if (self->has_peeked && self->peeked_status == 0) {
         free_token(&self->peeked);
     }
@@ -301,23 +301,6 @@ void free_ast_part(AstPart *ast_part) {
     case Import:
         free(ast_part->Import.name);
         break;
-    case Variable:
-        free(ast_part->Variable.name);
-        if (ast_part->Variable.data_type != NULL) {
-            free_variable_data_type(ast_part->Variable.data_type);
-        }
-        break;
-    case Greater:
-    case Int:
-    case Double:
-    case Less:
-    case GreaterEqual:
-    case LessEqual:
-    case Unit:
-        break;
-    case String:
-        free(ast_part->String.value);
-        break;
     case If:
         free_ast_part(ast_part->If.condition);
         free(ast_part->If.condition);
@@ -369,21 +352,6 @@ void free_data_type_with_value(DataTypeWithValue *data_type) {
     if (data_type->tag == DataTypeWithValue_String) {
         free(data_type->String.value);
     }
-}
-
-int create_unknown_variable_data_type(DataType *data_type,
-                                      VariableDataType **variable_data_type) {
-    if (data_type == NULL) {
-        *variable_data_type = NULL;
-        return 0;
-    }
-    *variable_data_type = malloc(sizeof(VariableDataType));
-    if (*variable_data_type == NULL) {
-        return 1;
-    }
-    (*variable_data_type)->tag = Unknown;
-    (*variable_data_type)->Unknown = *data_type;
-    return 0;
 }
 
 void free_variable_data_type(VariableDataType *variable_data_type) {
@@ -606,32 +574,6 @@ int arithmetic_part_from_token(Parser *self, Token *token,
     }
 }
 
-int hashtable_entry_from_function_signature(FunctionSignature *signature,
-                                            HashtableEntry **entry) {
-    *entry = malloc(sizeof(HashtableEntry));
-    if (*entry == NULL) {
-        return 1;
-    }
-    (*entry)->tag = HashtableEntry_FunctionSignature;
-    (*entry)->FunctionSignature.is_main = signature->is_main;
-    (*entry)->FunctionSignature.name = strdup(signature->name);
-    if ((*entry)->FunctionSignature.name == NULL) {
-        free(*entry);
-        *entry = NULL;
-        return 1;
-    }
-    if (copy_function_signature_arguments(
-            &signature->args, &(*entry)->FunctionSignature.arguments) != 0) {
-        free((*entry)->FunctionSignature.name);
-        free(*entry);
-        *entry = NULL;
-        return 1;
-    }
-    (*entry)->FunctionSignature.return_type = signature->return_type;
-    (*entry)->FunctionSignature.indent = signature->indent;
-    return 0;
-}
-
 int parse(Parser *self) {
     AstPart import;
     if (parse_import(self, &import) != 0) {
@@ -746,8 +688,10 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             return 1;
         }
     case T_DOUBLE:
-        ast_part->tag = Double;
-        ast_part->Double.value = strtof(next->value, NULL);
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_Double;
+        ast_part->Statement.right_side.Double.value = strtof(next->value, NULL);
         return 0;
     case T_IDENTIFIER: {
         int status = parse_statement(self, next->value, NULL, ast_part);
@@ -757,25 +701,18 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
         return 0;
     }
     case T_INTEGER:
-        ast_part->tag = Int;
-        ast_part->Int.value = (int)strtol(next->value, NULL, 10);
-        return 0;
-    case T_GREATER:
-        ast_part->tag = Greater;
-        return 0;
-    case T_GREATER_EQUAL:
-        ast_part->tag = GreaterEqual;
-        return 0;
-    case T_LESS:
-        ast_part->tag = Less;
-        return 0;
-    case T_LESS_EQUAL:
-        ast_part->tag = LessEqual;
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_Int;
+        ast_part->Statement.right_side.Int.value =
+            (int)strtol(next->value, NULL, 10);
         return 0;
     case T_STRING:
-        ast_part->tag = String;
-        ast_part->String.value = strdup(next->value);
-        if (ast_part->String.value == NULL) {
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_String;
+        ast_part->Statement.right_side.String.value = strdup(next->value);
+        if (ast_part->Statement.right_side.String.value == NULL) {
             return 1;
         }
         return 0;
@@ -785,7 +722,9 @@ int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
             Token close_paren;
             next_token(self, &close_paren);
             free_token(&close_paren);
-            ast_part->tag = Unit;
+            ast_part->tag = Statement;
+            ast_part->Statement.left_side = NULL;
+            ast_part->Statement.right_side.tag = ArithmeticPart_Unit;
             return 0;
         }
         return 1;

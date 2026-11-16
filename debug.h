@@ -6,7 +6,9 @@
 #ifndef DEBUG_H
 #define DEBUG_H
 
+#include "hashtable.h"
 #include "parser.h"
+#include "symtable.h"
 #include <stdio.h>
 
 void debug_int(FILE *out, int value, int indent);
@@ -25,7 +27,8 @@ void debug_function_call_argument(FILE *out, const FunctionCallArgument *value,
 void debug_function_signature(FILE *out, const FunctionSignature *value,
                               int indent);
 void debug_operation(FILE *out, const Operation *value, int indent);
-void debug_hashtable_entry(FILE *out, const HashtableEntry *value, int indent);
+void debug_symbol(FILE *out, const Symbol *value, int indent);
+void debug_hashtable(FILE *out, const HashTable *value, int indent);
 void debug_statement_left_side(FILE *out, const StatementLeftSide *value,
                                int indent);
 void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent);
@@ -63,8 +66,10 @@ void debug_ast(FILE *out, const Ast *value, int indent);
             const FunctionSignature *: debug_function_signature,               \
             Operation *: debug_operation,                                      \
             const Operation *: debug_operation,                                \
-            HashtableEntry *: debug_hashtable_entry,                           \
-            const HashtableEntry *: debug_hashtable_entry,                     \
+            Symbol *: debug_symbol,                                            \
+            const Symbol *: debug_symbol,                                      \
+            HashTable *: debug_hashtable,                                      \
+            const HashTable *: debug_hashtable,                                \
             ArithmeticPart *: debug_arithmetic_part,                           \
             const ArithmeticPart *: debug_arithmetic_part,                     \
             AstPart *: debug_ast_part,                                         \

@@ -1,0 +1,274 @@
+// strdup for clang requirement
+#define _POSIX_C_SOURCE 200809L
+
+#include "hashtable.h"
+#include "parser.h"
+#include "symtable.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+struct Symtable {
+    HashTable *scopes;
+    long length;
+    long capacity;
+};
+
+static char *get_name(Symbol *self) {
+    switch (self->tag) {
+    case Symbol_Variable:
+        return self->Variable.name;
+    case Symbol_FunctionSignature:
+        return self->FunctionSignature.name;
+    case Symbol_FunctionCall:
+        return self->FunctionCall.name;
+    }
+    return NULL;
+}
+
+static void free_symbol(void *value) {
+    Symbol *symbol = value;
+    switch (symbol->tag) {
+    case Symbol_Variable:
+        free(symbol->Variable.name);
+        if (symbol->Variable.data_type != NULL) {
+            free_variable_data_type(symbol->Variable.data_type);
+        }
+        break;
+    case Symbol_FunctionSignature:
+        free(symbol->FunctionSignature.name);
+        free_function_signature_arguments(&symbol->FunctionSignature.args);
+        break;
+    case Symbol_FunctionCall:
+        free(symbol->FunctionCall.name);
+        free_function_call_arguments(&symbol->FunctionCall.arguments);
+        break;
+    }
+    free(symbol);
+}
+
+int symbol_from_function_signature(FunctionSignature *signature,
+                                   Symbol **symbol) {
+    *symbol = malloc(sizeof(Symbol));
+    if (*symbol == NULL) {
+        return 1;
+    }
+    (*symbol)->tag = Symbol_FunctionSignature;
+    (*symbol)->FunctionSignature.is_main = signature->is_main;
+    (*symbol)->FunctionSignature.indent = signature->indent;
+    (*symbol)->FunctionSignature.name = strdup(signature->name);
+    if ((*symbol)->FunctionSignature.name == NULL) {
+        free(*symbol);
+        *symbol = NULL;
+        return 1;
+    }
+    if (copy_function_signature_arguments(
+            &signature->args, &(*symbol)->FunctionSignature.args) != 0) {
+        free((*symbol)->FunctionSignature.name);
+        free(*symbol);
+        *symbol = NULL;
+        return 1;
+    }
+    (*symbol)->FunctionSignature.return_type = signature->return_type;
+    return 0;
+}
+
+static int insert_symbol(HashTable *hashtable, Symbol *symbol) {
+    Item *item = malloc(sizeof(Item));
+    if (item == NULL) {
+        fprintf(stderr, "out of memory\n");
+        free_symbol(symbol);
+        return 1;
+    }
+    item->name = strdup(get_name(symbol));
+    if (item->name == NULL) {
+        fprintf(stderr, "out of memory\n");
+        free(item);
+        free_symbol(symbol);
+        return 1;
+    }
+    item->symbol_data_type = symbol;
+
+    if (hashtable_insert(hashtable, item) != 0) {
+        free(item->name);
+        free(item);
+        free_symbol(symbol);
+        return 1;
+    }
+    return 0;
+}
+
+static int create_builtin_function(HashTable *self, char *name,
+                                   DataType *arguments, int arguments_length,
+                                   DataType return_type) {
+    Symbol *symbol = malloc(sizeof(Symbol));
+    if (symbol == NULL) {
+        fprintf(stderr, "out of memory\n");
+        return 1;
+    }
+
+    // each built-in function is marked as not main and their parameters and
+    // return types are specified in the arguments
+    symbol->tag = Symbol_FunctionSignature;
+    symbol->FunctionSignature.is_main = 0;
+    symbol->FunctionSignature.indent = 0;
+    symbol->FunctionSignature.args.items = NULL;
+    symbol->FunctionSignature.args.length = 0;
+    symbol->FunctionSignature.args.capacity = 0;
+    symbol->FunctionSignature.return_type = return_type;
+    symbol->FunctionSignature.name = strdup(name);
+    if (symbol->FunctionSignature.name == NULL) {
+        fprintf(stderr, "out of memory\n");
+        free_symbol(symbol);
+        return 1;
+    }
+
+    // create a vector with all the arguments with their data types set.
+    // note that the name is not important here as we only care about the data
+    // type for the future type checking
+    for (int i = 0; i < arguments_length; i++) {
+        FunctionSignatureArgument argument;
+        argument.name = NULL;
+        argument.data_type = malloc(sizeof(DataType));
+        if (argument.data_type == NULL) {
+            fprintf(stderr, "out of memory\n");
+            free_symbol(symbol);
+            return 1;
+        }
+        *argument.data_type = arguments[i];
+        if (function_signature_arguments_push(&symbol->FunctionSignature.args,
+                                              argument) != 0) {
+            fprintf(stderr, "out of memory\n");
+            free(argument.data_type);
+            free_symbol(symbol);
+            return 1;
+        }
+    }
+    return insert_symbol(self, symbol);
+}
+
+static int prepopulate_builtin_functions(HashTable *functions) {
+    DataType print_arguments[] = {DataType_Any};
+    if (create_builtin_function(functions, "print", print_arguments, 1,
+                                DataType_Unit) != 0) {
+        return 1;
+    }
+    if (create_builtin_function(functions, "readInt", NULL, 0, DataType_Int) !=
+        0) {
+        return 1;
+    }
+    if (create_builtin_function(functions, "readLine", NULL, 0,
+                                DataType_String) != 0) {
+        return 1;
+    }
+    if (create_builtin_function(functions, "readDouble", NULL, 0,
+                                DataType_Double) != 0) {
+        return 1;
+    }
+    DataType to_str_arguments[] = {DataType_Any};
+    if (create_builtin_function(functions, "toStr", to_str_arguments, 1,
+                                DataType_String) != 0) {
+        return 1;
+    }
+    DataType to_int_arguments[] = {DataType_Double};
+    if (create_builtin_function(functions, "toInt", to_int_arguments, 1,
+                                DataType_Int) != 0) {
+        return 1;
+    }
+    DataType str_length_arguments[] = {DataType_String};
+    if (create_builtin_function(functions, "strLength", str_length_arguments, 1,
+                                DataType_Int) != 0) {
+        return 1;
+    }
+    DataType sub_str_arguments[] = {DataType_String, DataType_Int,
+                                    DataType_Int};
+    if (create_builtin_function(functions, "subStr", sub_str_arguments, 3,
+                                DataType_String) != 0) {
+        return 1;
+    }
+    DataType ord_arguments[] = {DataType_String, DataType_Int};
+    if (create_builtin_function(functions, "ord", ord_arguments, 2,
+                                DataType_Int) != 0) {
+        return 1;
+    }
+    DataType chr_arguments[] = {DataType_Int};
+    if (create_builtin_function(functions, "chr", chr_arguments, 1,
+                                DataType_String) != 0) {
+        return 1;
+    }
+    return 0;
+}
+
+int symtable_new(Symtable **self) {
+    *self = malloc(sizeof(Symtable));
+    if (*self == NULL) {
+        fprintf(stderr, "out of memory\n");
+        return 1;
+    }
+    (*self)->scopes = malloc(sizeof(HashTable) * 8);
+    if ((*self)->scopes == NULL) {
+        fprintf(stderr, "out of memory\n");
+        free(*self);
+        *self = NULL;
+        return 1;
+    }
+    (*self)->length = 1;
+    (*self)->capacity = 8;
+    hashtable_new(&(*self)->scopes[0]);
+    if (prepopulate_builtin_functions(&(*self)->scopes[0]) != 0) {
+        symtable_free(*self);
+        *self = NULL;
+        return 1;
+    }
+    return 0;
+}
+
+void symtable_free(Symtable *self) {
+    for (long i = 0; i < self->length; i++) {
+        hashtable_free(&self->scopes[i], free_symbol);
+    }
+    free(self->scopes);
+    free(self);
+}
+
+int symtable_insert(Symtable *self, Symbol *symbol) {
+    // there is always at least one hashtable for identifiers because
+    // symtable_leave_scope doesn't pop the last hashtable
+    HashTable *hashtable = &self->scopes[self->length - 1];
+
+    return insert_symbol(hashtable, symbol);
+}
+
+Symbol *symtable_get(Symtable *self, char *name) {
+    for (long i = self->length - 1; i >= 0; i--) {
+        Item *item = hashtable_get(&self->scopes[i], name);
+        if (item != NULL) {
+            return item->symbol_data_type;
+        }
+    }
+    return NULL;
+}
+
+int symtable_enter_scope(Symtable *self) {
+    if (self->length >= self->capacity) {
+        long new_capacity = self->capacity * 2;
+        HashTable *new_scopes =
+            realloc(self->scopes, (size_t)new_capacity * sizeof(HashTable));
+        if (new_scopes == NULL) {
+            fprintf(stderr, "out of memory\n");
+            return 1;
+        }
+        self->scopes = new_scopes;
+        self->capacity = new_capacity;
+    }
+    hashtable_new(&self->scopes[self->length]);
+    self->length += 1;
+    return 0;
+}
+
+void symtable_leave_scope(Symtable *self) {
+    if (self->length != 1) {
+        self->length -= 1;
+        hashtable_free(&self->scopes[self->length], free_symbol);
+    }
+}

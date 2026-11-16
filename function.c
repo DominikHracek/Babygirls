@@ -1,9 +1,9 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
-#include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
+#include "symtable.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -200,13 +200,15 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     signature.args = args;
     signature.return_type = return_type;
 
-    HashtableEntry *function_entry;
-    if (hashtable_entry_from_function_signature(&signature, &function_entry) !=
-        0) {
+    Symbol *function_symbol;
+    if (symbol_from_function_signature(&signature, &function_symbol) != 0) {
         free_function_signature(&signature);
         return 1;
     }
-    hashtable_insert(&self->hash_table, function_entry);
+    if (symtable_insert(self->symtable, function_symbol) != 0) {
+        free_function_signature(&signature);
+        return 1;
+    }
 
     Ast body = {.parts = NULL, .length = 0, .capacity = 0};
     Token *peeked;
