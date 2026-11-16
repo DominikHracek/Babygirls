@@ -20,7 +20,7 @@ static void generate_expression_stack(ArithmeticPart *part);
 static void print_string_escape(const char *str);
 
 //pomocna funkce pro vypis retezce
-void print_string_escape(const char *str) {
+static void print_string_escape(const char *str) {
     if (str == NULL) return;
     
     for (int i = 0; str[i] != '\0'; i++) {
@@ -35,15 +35,18 @@ void print_string_escape(const char *str) {
 
 static void push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argumentu volani na dat. zas.
     for (int i = 0; i < args->length; i++) {
-        ArithmeticPart *expr = args->items[i].data_type;
-        if (expr != NULL) {
-            generate_expression_stack(expr);
+        if (args->items[i].name != NULL) {
+            //jmeno promenne
+            printf("PUSHS " VAR_FRAME "@%s\n", args->items[i].name);
+        } else if (args->items[i].data_type != NULL) {
+            //cely vyraz
+            generate_expression_stack(args->items[i].data_type);
         }
     }
 }
 
 //rekurzivni funkce pro zpracovani vyrazu pres zasobnik
-void generate_expression_stack(ArithmeticPart *part) {
+static void generate_expression_stack(ArithmeticPart *part) {
     if (part == NULL) return;
     switch (part->tag) {
         case ArithmeticPart_Int:
@@ -73,18 +76,20 @@ void generate_expression_stack(ArithmeticPart *part) {
                 static int print_var_cnt = 0;
                 for (int i = 0; i < part->FunctionCall.arguments.length; i++) {
                     ArithmeticPart *expr = part->FunctionCall.arguments.items[i].data_type;
-                    if (expr != NULL) {
-                        generate_expression_stack(expr); // vyhodnoti jeden argument na zasobnik
-                        int cur_pv = print_var_cnt++;
-                        printf("POPS GF@%%tmp_op1\n");
-                        printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
-                        printf("JUMPIFNEQ %%print_not_nil_%d GF@%%tmp_cmp string@nil\n", cur_pv);
-                        printf("WRITE string@()\n"); // Unit
-                        printf("JUMP %%print_end_%d\n", cur_pv);
-                        printf("LABEL %%print_not_nil_%d\n", cur_pv);
-                        printf("WRITE GF@%%tmp_op1\n");
-                        printf("LABEL %%print_end_%d\n", cur_pv);
+                    if (part->FunctionCall.arguments.items[i].name != NULL) {
+                        printf("PUSHS " VAR_FRAME "@%s\n", part->FunctionCall.arguments.items[i].name);
+                    } else if (part->FunctionCall.arguments.items[i].data_type != NULL) {
+                        generate_expression_stack(part->FunctionCall.arguments.items[i].data_type);
                     }
+                    int cur_pv = print_var_cnt++;
+                    printf("POPS GF@%%tmp_op1\n");
+                    printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
+                    printf("JUMPIFNEQ %%print_not_nil_%d GF@%%tmp_cmp string@nil\n", cur_pv);
+                    printf("WRITE string@()\n"); // Unit
+                    printf("JUMP %%print_end_%d\n", cur_pv);
+                    printf("LABEL %%print_not_nil_%d\n", cur_pv);
+                    printf("WRITE GF@%%tmp_op1\n");
+                    printf("LABEL %%print_end_%d\n", cur_pv);
                 }
                 printf("PUSHS nil@nil\n"); //print vraci unit
             }
@@ -230,8 +235,15 @@ void generate_expression_stack(ArithmeticPart *part) {
                 printf("EXIT int@40\n");
                 printf("LABEL %%substr_done_%d\n", id);
             }
-            else {
-                 //TODO
+            else { //volani uzivatel. funkci
+                push_args(&part->FunctionCall.arguments); //zprac. a vlozeni arg na dat. zas.
+                printf("CREATEFRAME\n");
+                for (int i = part->FunctionCall.arguments.length - 1; i >= 0; i--) {
+                    printf("DEFVAR TF@%%arg_%d\n", i);
+                    printf("POPS TF@%%arg_%d\n", i);
+                }
+                printf("PUSHFRAME\n");
+                printf("CALL $%%func_%s\n", part->FunctionCall.name);
             }
             break;
 
@@ -430,14 +442,8 @@ static void declare_vars_ast(Ast *ast) {
     }
 }
 
-//pomocna funkce pro zpracovani prave strany (vyrazu) a jeji ulozeni do cile
-void generate_arithmetic(ArithmeticPart expr, const char *target_var) {
-    generate_expression_stack(&expr);
-    printf("POPS " VAR_FRAME "@%s\n", target_var);
-}
-
 //funkce k prochazeni uzlu stromu
-int generate_ast_nodes(Ast *ast, int keep_last) {
+static int generate_ast_nodes(Ast *ast, int keep_last) {
     //kdyz blok uplne prazdny, navrat Unit
     if (ast->length == 0) {
         if (keep_last) printf("PUSHS nil@nil\n");
@@ -549,6 +555,7 @@ int generate_code(Ast *ast) {
 
     for (int i = 0; i < ast->length; i++) { //nejprve zavolani vstupni fce main
         if (ast->parts[i].tag == Function && ast->parts[i].Function.signature.is_main) {
+            has_main = 1;
             printf("CREATEFRAME\n");
             printf("PUSHFRAME\n");
             printf("CALL $%%func_%s\n", ast->parts[i].Function.signature.name);
