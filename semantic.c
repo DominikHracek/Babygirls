@@ -1,7 +1,6 @@
-// strdup
+#include "symtable.h"
 #define _POSIX_C_SOURCE 200809L
 
-#include "semantic.h"
 #include "errors.h"
 #include "hashtable.h" //to look up variable attributes
 #include "parser.h"
@@ -36,12 +35,12 @@ static int function_handling(Parser *self, AstPart function) {
         FunctionSignatureArgument *source = &function.Function.signature.args.items[i];
 
         // element pointer is allocated as element of the  hash table and I insert it
-        HashtableEntry *element = malloc(sizeof(HashtableEntry));
+        Symbol *element = malloc(sizeof(Symbol));
         if (element == NULL) {
             fprintf(stderr, "Error allocting vector elemenet\n");
             return INTERNAL_ERROR;
         }
-        element->tag = HashtableEntry_Variable;
+        element->tag = Symbol_Variable;
         element->Variable.mut = 0;
         element->Variable.indent = (short)(function.Function.signature.indent + 1);
         element->Variable.name = strdup(source->name);
@@ -52,7 +51,7 @@ static int function_handling(Parser *self, AstPart function) {
             fprintf(stdout, "Name of the parameter in argument is NULL\n");
             return INVALID_FUNCTION_ARGUMENTS;
         }
-        hashtable_insert(&self->hash_table, element);
+        symtable_insert(self->symtable, element);
     }
 
     //  Function or main function are valid so enter function body
@@ -77,8 +76,8 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
     }
     // now we look at the the variable name and conclude if it is in HT
     long index;
-    HashtableEntry *lookup_element =
-        hashtable_get(&self->hash_table, definition->VariableDefinition.name, &index);
+    Item *lookup_element =
+        hashtable_get(&self->symtable, definition->VariableDefinition.name, &index);
     //  if it is in HT, has tag Variable in HT, we check the indent of the element already in HT
     //  with ours and if that is matching then there is the same instance in HT already
     if (lookup_element != NULL &&
