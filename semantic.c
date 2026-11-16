@@ -11,6 +11,7 @@
 // from parser call a function for counting @main and evaluate it
 int semantic_parse(Parser *self) {
     if (self->main_found != 1) {
+        fprintf(stderr, "No/many main found\n");
         return UNDEFINED_SEMANTICS;
     }
     return 0;
@@ -21,7 +22,7 @@ static int function_handling(Parser *self, AstPart function) {
     if ((function.Function.signature.is_main == 1) &&
         ((function.Function.signature.args.length != 0) ||
          (function.Function.signature.return_type != DataType_Unit))) {
-
+        fprintf(stderr, "Main function or funciton declaration error\n");
         return INVALID_FUNCTION_ARGUMENTS;
     }
 
@@ -30,6 +31,7 @@ static int function_handling(Parser *self, AstPart function) {
     // table already and if they are then it's a success and I call
     // Variable/FunctionCall/functionSignature
     // element pointer is allocated as element of the  hash table and I insert it
+    symtable_enter_scope(self->symtable);
     for (int i = 0; i < function.Function.signature.args.length; i++) {
         FunctionSignatureArgument *source = &function.Function.signature.args.items[i];
 
@@ -40,7 +42,6 @@ static int function_handling(Parser *self, AstPart function) {
         }
         element->tag = Symbol_Variable;
         element->Variable.mut = 0;
-        element->Variable.indent = (short)(function.Function.signature.indent + 1);
         element->Variable.name = strdup(source->name);
         if (element->Variable.name == NULL) {
             create_unknown_variable_data_type(source->data_type, &element->Variable.data_type);
@@ -54,6 +55,7 @@ static int function_handling(Parser *self, AstPart function) {
     //  Function or main function are valid so enter function body
     //  Go over funciton body and analyze each tag
     int result = analyze_ast(self, &function.Function.body);
+    symtable_leave_scope(self->symtable);
     if (result != 0) {
         return result; // body returned specific error code
     }
@@ -78,6 +80,8 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
     if (lookup_element != NULL &&
         (lookup_element->tag == Symbol_Variable &&
          lookup_element->Variable.indent == definition->VariableDefinition.indent)) {
+        fprintf(stderr, "Here is the problem with redef. Variable name is %s\n",
+                lookup_element->Variable.name);
         return REDEFINED_SEMANTICS;
     }
     // if not we insert it with the it's data
@@ -125,9 +129,11 @@ static DataType variable_type(Symbol *entry) {
 static int variable_identifier_handling(Parser *self, StatementLeftSide *identication,
                                         DataType rightside_datatype) {
     // now we look at the the variable name and conclude if it is in HT
-    Symbol *entry = symtable_get(self->symtable, identication->VariableDefinition.name);
+    Symbol *entry = symtable_get(self->symtable, identication->Identifier.name);
     // if it is not in HT or is but has different tag then error
     if (entry == NULL || entry->tag != Symbol_Variable) {
+        fprintf(stderr, "Variable identifier ' %s ' not in HT\n",
+                identication->VariableDefinition.name);
         return UNDEFINED_SEMANTICS;
     }
     // var val handling
@@ -214,6 +220,7 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         Symbol *entry = symtable_get(self->symtable, arithmetic->Identifier.name);
         // if it is not in HT or is but has different tag then error
         if (entry == NULL || entry->tag != Symbol_Variable) {
+            fprintf(stderr, " ' %s ' in arithmetic part not in HT\n", arithmetic->Identifier.name);
             return UNDEFINED_SEMANTICS;
         } // if the identifier is in the HT then we return data type of identifier
         *expression_datatype = variable_type(entry);
