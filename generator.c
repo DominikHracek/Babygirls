@@ -45,16 +45,18 @@ static void print_string_escape(const char *str) {
     }
 }
 
-static void push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argumentu volani na dat. zas.
+static int push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argumentu volani na dat. zas.
     for (int i = 0; i < args->length; i++) {
         if (args->items[i].name != NULL) {
             //jmeno promenne
             printf("PUSHS " VAR_FRAME "@%s\n", args->items[i].name);
         } else if (args->items[i].data_type != NULL) {
             //cely vyraz
-            generate_expression_stack(args->items[i].data_type);
+            if (generate_expression_stack(args->items[i].data_type) != 0)
+                return 99;
         }
     }
+    return 0;
 }
 
 //rekurzivni funkce pro zpracovani vyrazu pres zasobnik
@@ -87,7 +89,6 @@ static int generate_expression_stack(ArithmeticPart *part) {
             if (strcmp(part->FunctionCall.name, "print") == 0) { //kontrola zda vestavena funkce print
                 static int print_var_cnt = 0;
                 for (int i = 0; i < part->FunctionCall.arguments.length; i++) {
-                    ArithmeticPart *expr = part->FunctionCall.arguments.items[i].data_type;
                     if (part->FunctionCall.arguments.items[i].name != NULL) {
                         printf("PUSHS " VAR_FRAME "@%s\n", part->FunctionCall.arguments.items[i].name);
                     } else if (part->FunctionCall.arguments.items[i].data_type != NULL) {
@@ -138,20 +139,23 @@ static int generate_expression_stack(ArithmeticPart *part) {
             }
 
             else if (strcmp(part->FunctionCall.name, "strLength") == 0) {
-                push_args(&part->FunctionCall.arguments);
+                if (push_args(&part->FunctionCall.arguments) != 0)
+                    return 99;
                 printf("POPS GF@%%tmp_op1\n");
                 printf("STRLEN GF@%%tmp_result GF@%%tmp_op1\n");
                 printf("PUSHS GF@%%tmp_result\n");
             }
 
             else if (strcmp(part->FunctionCall.name, "chr") == 0) {
-                push_args(&part->FunctionCall.arguments);
+                if (push_args(&part->FunctionCall.arguments) != 0)
+                    return 99;
                 printf("INT2CHARS\n");
             }
             else if (strcmp(part->FunctionCall.name, "ord") == 0) {
                 static int ord_cnt = 0;
                 int id = ord_cnt++;
-                push_args(&part->FunctionCall.arguments);
+                if (push_args(&part->FunctionCall.arguments) != 0)
+                    return 99;
                 printf("POPS GF@%%tmp_op2\n"); 
                 printf("POPS GF@%%tmp_op1\n"); 
                 printf("STRLEN GF@%%tmp_cmp GF@%%tmp_op1\n");
@@ -167,7 +171,8 @@ static int generate_expression_stack(ArithmeticPart *part) {
                 printf("PUSHS GF@%%tmp_result\n");
             }
             else if (strcmp(part->FunctionCall.name, "toInt") == 0) {
-                push_args(&part->FunctionCall.arguments);
+                if (push_args(&part->FunctionCall.arguments) != 0)
+                    return 99;
                 printf("POPS GF@%%tmp_op1\n");
                 printf("FLOAT2INT GF@%%tmp_result GF@%%tmp_op1\n");
                 printf("PUSHS GF@%%tmp_result\n");
@@ -176,7 +181,8 @@ static int generate_expression_stack(ArithmeticPart *part) {
                 static int tostr_cnt = 0;
                 int id = tostr_cnt++;
 
-                push_args(&part->FunctionCall.arguments);
+                if (push_args(&part->FunctionCall.arguments) != 0)
+                    return 99;
                 printf("POPS GF@%%tmp_op1\n");
                 printf("TYPE GF@%%tmp_cmp GF@%%tmp_op1\n");
                 
@@ -216,7 +222,8 @@ static int generate_expression_stack(ArithmeticPart *part) {
             }
             else if (strcmp(part->FunctionCall.name, "subStr") == 0) {
                 static int substr_cnt = 0; int id = substr_cnt++;
-                push_args(&part->FunctionCall.arguments);
+                if (push_args(&part->FunctionCall.arguments) != 0)
+                    return 99;
                 printf("POPS GF@%%tmp_op3\n");                     //konec
                 printf("POPS GF@%%tmp_op2\n");                     //start
                 printf("POPS GF@%%tmp_op1\n");                     //hodnota
@@ -248,7 +255,8 @@ static int generate_expression_stack(ArithmeticPart *part) {
                 printf("LABEL %%substr_done_%d\n", id);
             }
             else { //volani uzivatel. funkci
-                push_args(&part->FunctionCall.arguments); //zprac. a vlozeni arg na dat. zas.
+                if (push_args(&part->FunctionCall.arguments) != 0)
+                    return 99;
                 printf("CREATEFRAME\n");
                 for (int i = part->FunctionCall.arguments.length - 1; i >= 0; i--) {
                     printf("DEFVAR TF@%%arg_%d\n", i);
@@ -501,7 +509,8 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                         push_nil = 1; //prirazeni nevraci hodnotu, vlozeni nil
                 } else {
                     //jen samostatny vyraz, vysledek se ulozi do pomocne promenne a zahodi
-                    generate_expression_stack(&part.Statement.right_side);
+                    if (generate_expression_stack(&part.Statement.right_side) != 0)
+                        return 99;
                     if (!is_last || !keep_last) {
                         printf("POPS GF@%%tmp_discard\n");
                     }
@@ -512,10 +521,12 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                 static int while_counter = 0;
                 int current_while = while_counter++;
                 printf("LABEL %%while_start_%d\n", current_while);
-                generate_expression_stack(&part.While.condition->Arithmetic);
+                if (generate_expression_stack(&part.While.condition->Arithmetic) != 0)
+                    return 99;
                 printf("PUSHS bool@false\n");
                 printf("JUMPIFEQS %%while_end_%d\n", current_while);
-                generate_ast_nodes(&part.While.body, 0); //vnitrek while se nevraci
+                if (generate_ast_nodes(&part.While.body, 0) != 0)
+                    return 99; //vnitrek while se nevraci
                 printf("JUMP %%while_start_%d\n", current_while);
                 printf("LABEL %%while_end_%d\n", current_while);
                 if (is_last && keep_last)
@@ -535,13 +546,23 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                     }
                     printf("DEFVAR " VAR_FRAME "@%s\n", param_name);
                     printf("MOVE " VAR_FRAME "@%s " VAR_FRAME "@%%arg_%d\n", param_name, p);
+                    if (part.Function.signature.args.items[p].data_type != NULL &&
+                    *part.Function.signature.args.items[p].data_type == DataType_Double) {
+                    printf("PUSHS " VAR_FRAME "@%s\n", param_name);
+                    emit_coerce_to_double();
+                    printf("POPS " VAR_FRAME "@%s\n", param_name);
+                }
                 }
                 declare_vars_ast(&part.Function.body); //zalozeni vsech lokalnich promennych predem
                 //vygenerovani samotneho tela funkce (s parametrem 1 = nech posledni hodnotu na zasobniku)
-                generate_ast_nodes(&part.Function.body, 1);
+                if (generate_ast_nodes(&part.Function.body, 1) != 0)
+                    return 99;
                 if (part.Function.signature.return_type == DataType_Unit) { //TODO bez navratoveho typu
                     printf("POPS GF@%%tmp_discard\n");
                     printf("PUSHS nil@nil\n");
+                } else if (part.Function.signature.return_type == DataType_Double) {
+                    //kdyz funkce vracela cislo a ma to byt double, konverze
+                    emit_coerce_to_double();
                 }
                 
                 //uklizeni ramce, navrat odkud zavolal call
@@ -555,7 +576,8 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                 int current_if = if_counter++;
                 
                 //vyhodnoceni podminky na zasobnik
-                generate_expression_stack(&part.If.condition->Arithmetic);
+                if (generate_expression_stack(&part.If.condition->Arithmetic) != 0)
+                    return 99;
                 
                 //pokud podminka false, skok do else vetve
                 printf("PUSHS bool@false\n");
