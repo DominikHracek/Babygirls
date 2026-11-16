@@ -1,7 +1,6 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
-#include "hashtable.h"
 #include "parser.h"
 #include "scanner.h"
 #include <stdlib.h>

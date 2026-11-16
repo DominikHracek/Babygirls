@@ -1,10 +1,45 @@
 #ifndef PARSER_H
 #define PARSER_H
 
-#include "hashtable.h"
 #include "scanner.h"
 #include <iso646.h>
 #include <stdlib.h>
+
+typedef struct VariableDataType VariableDataType;
+
+typedef struct ArithmeticPart ArithmeticPart;
+
+typedef enum {
+    DataType_Any,
+    DataType_Int,
+    DataType_String,
+    DataType_Double,
+    DataType_Unit,
+} DataType;
+
+typedef struct {
+    char *name;
+    DataType *data_type;
+} FunctionSignatureArgument;
+
+typedef struct {
+    FunctionSignatureArgument *items;
+    int length;
+    int capacity;
+} FunctionSignatureArguments;
+
+typedef struct {
+    char *name;
+    ArithmeticPart *data_type;
+} FunctionCallArgument;
+
+typedef struct {
+    FunctionCallArgument *items;
+    int length;
+    int capacity;
+} FunctionCallArguments;
+
+typedef struct Symtable Symtable;
 
 typedef struct AstPart AstPart;
 
@@ -22,7 +57,7 @@ typedef struct {
     int peeked_status;
     int has_peeked;
     short indent;
-    HashTable hash_table;
+    Symtable *symtable;
     short main_found;
 } Parser;
 
@@ -163,7 +198,6 @@ typedef struct {
 typedef enum {
     Function,
     Import,
-    Variable,
     If,
     While,
     Statement,
@@ -181,13 +215,6 @@ struct AstPart {
         struct {
             char *name;
         } Import;
-
-        struct {
-            short indent;
-            int mut;
-            char *name;
-            VariableDataType *data_type;
-        } Variable;
 
         struct {
             AstPart *condition;
@@ -288,15 +315,9 @@ int data_type_with_value_from_token(Parser *self, const Token *token,
 
 void free_data_type_with_value(DataTypeWithValue *data_type);
 
-int create_unknown_variable_data_type(DataType *data_type,
-                                      VariableDataType **variable_data_type);
-
 void free_variable_data_type(VariableDataType *variable_data_type);
 
 int arithmetic_part_from_token(Parser *self, Token *token,
                                ArithmeticPart *arithmetic_part);
-
-int hashtable_entry_from_function_signature(FunctionSignature *signature,
-                                            HashtableEntry **entry);
 
 #endif

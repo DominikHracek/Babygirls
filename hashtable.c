@@ -1,9 +1,4 @@
-// strdup for clang requirement
-#define _POSIX_C_SOURCE 200809L
-
 #include "hashtable.h"
-#include "parser.h"
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,7 +6,6 @@
 #define FNV_OFFSET_BASIS ((unsigned long long)0xcbf29ce484222325ULL)
 // https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function
 #define FNV_PRIME ((unsigned long long)0x100000001b3ULL)
-#define HASH_TABLE_SIZE (4096)
 
 // https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function
 typedef struct {
@@ -36,276 +30,106 @@ static void token_hasher_write(TokenHasher *self, unsigned char *bytes,
     }
 }
 
-static unsigned long long hash_key(char *key) {
-    TokenHasher hasher = token_hasher_new();
-    token_hasher_write(&hasher, (unsigned char *)key, strlen(key));
-    return token_hasher_finish(&hasher);
-}
-
-static char *get_name(HashtableEntry *self) {
-    switch (self->tag) {
-    case HashtableEntry_Variable:
-        return self->Variable.name;
-    case HashtableEntry_FunctionSignature:
-        return self->FunctionSignature.name;
-    case HashtableEntry_FunctionCall:
-        return self->FunctionCall.name;
-    }
-}
-
-void free_hashtable_entry(HashtableEntry *entry) {
-    switch (entry->tag) {
-    case HashtableEntry_Variable:
-        free(entry->Variable.name);
-        if (entry->Variable.data_type != NULL) {
-            free_variable_data_type(entry->Variable.data_type);
-        }
-        break;
-    case HashtableEntry_FunctionSignature:
-        free(entry->FunctionSignature.name);
-        free_function_signature_arguments(&entry->FunctionSignature.arguments);
-        break;
-    case HashtableEntry_FunctionCall:
-        free(entry->FunctionCall.name);
-        free_function_call_arguments(&entry->FunctionCall.arguments);
-        break;
-    }
-    free(entry);
-}
-
-static int add_builtin_function(HashTable *self, char *name,
-                                DataType *arguments, int arguments_length,
-                                DataType return_type) {
-    HashtableEntry *entry = malloc(sizeof(HashtableEntry));
-    if (entry == NULL) {
-        fprintf(stderr, "out of memory\n");
-        return 1;
-    }
-
-    // each built-in function is marked as not main and their parameters and
-    // return types are specified in the arguments
-    entry->tag = HashtableEntry_FunctionSignature;
-    entry->FunctionSignature.is_main = 0;
-    entry->FunctionSignature.arguments.items = NULL;
-    entry->FunctionSignature.arguments.length = 0;
-    entry->FunctionSignature.arguments.capacity = 0;
-    entry->FunctionSignature.name = strdup(name);
-    if (entry->FunctionSignature.name == NULL) {
-        fprintf(stderr, "out of memory\n");
-        free_hashtable_entry(entry);
-        return 1;
-    }
-
-    // create a vector with all the arguments with their data types set
-    // note that the name is not important here as we only care about the data
-    // type for the future type checking
-    for (int i = 0; i < arguments_length; i++) {
-        FunctionSignatureArgument argument;
-        argument.name = NULL;
-        argument.data_type = malloc(sizeof(DataType));
-        if (argument.data_type == NULL) {
-            fprintf(stderr, "out of memory\n");
-            free_hashtable_entry(entry);
-            return 1;
-        }
-        *argument.data_type = arguments[i];
-        if (function_signature_arguments_push(
-                &entry->FunctionSignature.arguments, argument) != 0) {
-            fprintf(stderr, "out of memory\n");
-            free(argument.data_type);
-            free_hashtable_entry(entry);
-            return 1;
-        }
-    }
-    entry->FunctionSignature.return_type = return_type;
-    entry->FunctionSignature.indent = 0;
-    hashtable_insert(self, entry);
-    return 0;
-}
-
-static int prepopulate_builtin_functions(HashTable *self) {
-    DataType print_arguments[] = {DataType_Any};
-    if (add_builtin_function(self, "print", print_arguments, 1,
-                             DataType_Unit) != 0) {
-        return 1;
-    }
-    if (add_builtin_function(self, "readInt", NULL, 0, DataType_Int) != 0) {
-        return 1;
-    }
-    if (add_builtin_function(self, "readLine", NULL, 0, DataType_String) != 0) {
-        return 1;
-    }
-    if (add_builtin_function(self, "readDouble", NULL, 0, DataType_Double) !=
-        0) {
-        return 1;
-    }
-    DataType to_str_arguments[] = {DataType_Any};
-    if (add_builtin_function(self, "toStr", to_str_arguments, 1,
-                             DataType_String) != 0) {
-        return 1;
-    }
-    DataType to_int_arguments[] = {DataType_Double};
-    if (add_builtin_function(self, "toInt", to_int_arguments, 1,
-                             DataType_Int) != 0) {
-        return 1;
-    }
-    DataType str_length_arguments[] = {DataType_String};
-    if (add_builtin_function(self, "strLength", str_length_arguments, 1,
-                             DataType_Int) != 0) {
-        return 1;
-    }
-    DataType sub_str_arguments[] = {DataType_String, DataType_Int,
-                                    DataType_Int};
-    if (add_builtin_function(self, "subStr", sub_str_arguments, 3,
-                             DataType_String) != 0) {
-        return 1;
-    }
-    DataType ord_arguments[] = {DataType_String, DataType_Int};
-    if (add_builtin_function(self, "ord", ord_arguments, 2, DataType_Int) !=
-        0) {
-        return 1;
-    }
-    DataType chr_arguments[] = {DataType_Int};
-    if (add_builtin_function(self, "chr", chr_arguments, 1, DataType_String) !=
-        0) {
-        return 1;
-    }
-    return 0;
-}
-
-int hashtable_new(HashTable *self) {
-    self->items = calloc(HASH_TABLE_SIZE, sizeof(HashtableEntry *));
-    self->length = 0;
-    if (prepopulate_builtin_functions(self) != 0) {
-        hashtable_free(self);
-        return 1;
-    }
-    return 0;
-}
-
-void hashtable_free(HashTable *self) {
-    for (size_t i = 0; i < HASH_TABLE_SIZE; i++) {
-        if (self->items[i] != NULL) {
-            free_hashtable_entry(self->items[i]);
-        }
-    }
-    free(self->items);
-}
-
 typedef enum {
     ToFind_LastMatchingElement,
     ToFind_FirstEmptySpace,
 } ToFind;
 
-static long hashtable_get_index(HashTable *self, char *key, ToFind to_find) {
-    unsigned long long hash = hash_key(key);
-    long index = (long)(hash % HASH_TABLE_SIZE);
-    long last_matching_index = index;
-
-    // find the first occurrence of the key
-    while (self->items[index] != NULL &&
-           strcmp(get_name(self->items[index]), key) != 0) {
-        index = (index + 1) % HASH_TABLE_SIZE;
+void hashtable_new(HashTable *self) {
+    for (long i = 0; i < HASH_TABLE_SIZE; i++) {
+        self->items[i] = NULL;
     }
+}
+
+void hashtable_free(HashTable *self, void (*free_value)(void *)) {
+    for (long i = 0; i < HASH_TABLE_SIZE; i++) {
+        if (self->items[i] != NULL) {
+            free(self->items[i]->name);
+            free_value(self->items[i]->symbol_data_type);
+            free(self->items[i]);
+        }
+    }
+}
+
+static long get_hash(char *key) {
+    TokenHasher hasher = token_hasher_new();
+    token_hasher_write(&hasher, (unsigned char *)key, strlen(key));
+    return (long)(token_hasher_finish(&hasher) % HASH_TABLE_SIZE);
+}
+
+// returns -1 when there is no index to return
+static long hashtable_get_index(HashTable *self, char *key, ToFind to_find) {
+    long hash = get_hash(key);
+    long index_to_return = hash;
+    while (self->items[index_to_return] != NULL &&
+           strcmp(self->items[index_to_return]->name, key) != 0) {
+        if (index_to_return < HASH_TABLE_SIZE - 1) {
+            index_to_return += 1;
+        } else {
+            index_to_return = 0;
+        }
+
+        if (index_to_return == hash) {
+            return -1;
+        }
+    }
+    long last_matching_index = index_to_return;
 
     switch (to_find) {
     case ToFind_LastMatchingElement:
-        // find the last matching element - for hashtable_get
-        while (self->items[index] != NULL) {
-            if (strcmp(get_name(self->items[index]), key) == 0) {
-                last_matching_index = index;
+        while (self->items[index_to_return] != NULL) {
+            if (strcmp(self->items[index_to_return]->name, key) == 0) {
+                last_matching_index = index_to_return;
             }
-            index = (index + 1) % HASH_TABLE_SIZE;
+            if (index_to_return < HASH_TABLE_SIZE - 1) {
+                index_to_return += 1;
+            } else {
+                index_to_return = 0;
+            }
+
+            if (index_to_return == hash) {
+                return last_matching_index;
+            }
         }
         break;
     case ToFind_FirstEmptySpace:
-        // find the first available spot after the last matching element - for
-        // hashtable_insert
-        while (self->items[index] != NULL) {
-            index = (index + 1) % HASH_TABLE_SIZE;
+        while (self->items[index_to_return] != NULL) {
+            if (index_to_return < HASH_TABLE_SIZE - 1) {
+                index_to_return += 1;
+            } else {
+                index_to_return = 0;
+            }
+
+            if (index_to_return == hash) {
+                return -1;
+            }
         }
+        last_matching_index = index_to_return;
         break;
     }
-
-    return (HASH_TABLE_SIZE + last_matching_index - 1) % HASH_TABLE_SIZE;
+    return last_matching_index;
 }
 
-HashtableEntry *hashtable_get(HashTable *self, char *key, long *index) {
-    long found_index =
-        hashtable_get_index(self, key, ToFind_LastMatchingElement);
-    *index = found_index;
-    return self->items[found_index];
-}
-
-void hashtable_insert(HashTable *self, HashtableEntry *key) {
-    char *name = get_name(key);
-    size_t index =
-        (size_t)hashtable_get_index(self, name, ToFind_FirstEmptySpace);
-
-    if (self->items[index] != NULL) {
-        free_hashtable_entry(self->items[index]);
+Item *hashtable_get(HashTable *self, char *key) {
+    long index = hashtable_get_index(self, key, ToFind_LastMatchingElement);
+    if (index == -1) {
+        return NULL;
     }
+    return self->items[index];
+}
+
+int hashtable_insert(HashTable *self, Item *key) {
+    char *name = key->name;
+
+    if (hashtable_get(self, name) != NULL) {
+        return 1;
+    }
+
+    long index = hashtable_get_index(self, name, ToFind_FirstEmptySpace);
+    if (index == -1) {
+        return 1;
+    }
+
     self->items[index] = key;
-    self->length += 1;
-}
-
-int hashtable_delete(HashTable *self, char *key) {
-    long found_index;
-    HashtableEntry *variable = hashtable_get(self, key, &found_index);
-    long index = found_index;
-    if (variable == NULL) {
-        return 0;
-    }
-
-    // the target index is the index of an element we want to replace
-    long target_index = index;
-    // the source index is the index of an element we will be replacing with
-    long source_index;
-    // if at the end of the hashtable -> move to the beginning
-    if (target_index < HASH_TABLE_SIZE - 1) {
-        source_index = target_index + 1;
-    } else {
-        source_index = (HASH_TABLE_SIZE + target_index + 1) % HASH_TABLE_SIZE;
-    }
-
-    while (1) {
-        // move by one element
-        long next_index =
-            (HASH_TABLE_SIZE + source_index + 1) % HASH_TABLE_SIZE;
-        HashtableEntry *next = self->items[next_index];
-        self->items[next_index] = NULL;
-        if (next == NULL) {
-            break;
-        }
-        unsigned long long hash = hash_key(get_name(next));
-        // if the has of the element is below  ffhas
-        if (hash <= (unsigned long long)target_index) {
-            if (target_index >= HASH_TABLE_SIZE) {
-                fprintf(stderr, "index out of bounds\n");
-                return 1;
-            }
-            if (self->items[target_index] != NULL) {
-                free_hashtable_entry(self->items[target_index]);
-            }
-            self->items[target_index] = next;
-            target_index = source_index;
-            source_index += 1;
-        } else {
-            free_hashtable_entry(next);
-        }
-    }
-    self->length -= 1;
     return 0;
-}
-
-void hashtable_replace(HashTable *self, char *name,
-                       HashtableEntry *left_size_variable) {
-    long found_index;
-    hashtable_get(self, name, &found_index);
-    size_t index = (size_t)found_index;
-
-    if (self->items[index] != NULL) {
-        free_hashtable_entry(self->items[index]);
-    }
-    self->items[index] = left_size_variable;
 }
