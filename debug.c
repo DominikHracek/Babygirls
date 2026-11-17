@@ -424,8 +424,6 @@ void debug_function_signature(FILE *out, const FunctionSignature *value,
     pad(out, indent + 1);
     fprintf(out, "is_main: %s,\n", value->is_main ? "true" : "false");
     pad(out, indent + 1);
-    fprintf(out, "indent: %d,\n", (int)value->indent);
-    pad(out, indent + 1);
     fputs("name: ", out);
     debug_str(out, value->name, indent + 1);
     fputs(",\n", out);
@@ -513,8 +511,6 @@ void debug_symbol(FILE *out, const Symbol *value, int indent) {
         fprintf(out, "is_main: %s,\n",
                 value->FunctionSignature.is_main ? "true" : "false");
         pad(out, indent + 1);
-        fprintf(out, "indent: %d,\n", (int)value->FunctionSignature.indent);
-        pad(out, indent + 1);
         fputs("name: ", out);
         debug_str(out, value->FunctionSignature.name, indent + 1);
         fputs(",\n", out);
@@ -568,8 +564,6 @@ void debug_statement_left_side(FILE *out, const StatementLeftSide *value,
     switch (value->tag) {
     case StatementLeftSide_VariableDefinition:
         fputs("VariableDefinition {\n", out);
-        pad(out, indent + 1);
-        fprintf(out, "indent: %d,\n", (int)value->VariableDefinition.indent);
         pad(out, indent + 1);
         fputs("name: ", out);
         debug_str(out, value->VariableDefinition.name, indent + 1);

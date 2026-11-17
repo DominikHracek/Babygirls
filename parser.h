@@ -63,13 +63,28 @@ typedef struct {
 
 typedef struct {
     int is_main;
-    // NOTE: this can probably be dropped because, afaik, functions cannot be
-    // declared anywhere except indent 0
-    short indent;
     char *name;
     FunctionSignatureArguments args;
     DataType return_type;
 } FunctionSignature;
+
+typedef enum {
+    StatementBeginning_Identifier,
+    StatementBeginning_Mutability,
+} StatementBeginningTag;
+
+typedef struct {
+    StatementBeginningTag tag;
+    union {
+        struct {
+            char *name;
+        } Identifier;
+
+        struct {
+            int mutable;
+        } Mutability;
+    };
+} StatementBeginning;
 
 typedef enum {
     DataTypeWithValue_Int,
@@ -183,7 +198,6 @@ typedef struct {
     StatementLeftSideTag tag;
     union {
         struct {
-            short indent;
             char *name;
             DataType *data_type;
             int mutability;
@@ -284,14 +298,14 @@ int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
 
 void free_function_signature(FunctionSignature *signature);
 
-int parse_unknown(Parser *self, Token *next, AstPart *ast_part);
-
 int parse_function(Parser *self, int is_main, AstPart *ast_part);
 
 int parse_import(Parser *self, AstPart *ast_part);
 
-int parse_statement(Parser *self, char *name, int *variable_mutability,
+int parse_statement(Parser *self, StatementBeginning statement_beginning,
                     AstPart *ast_part);
+
+int parse_body(Parser *self, short closing_indent, Ast *body);
 
 int parse_while(Parser *self, AstPart *ast_part);
 
@@ -305,8 +319,6 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
 int expect_token(Parser *self, tType type, Token *token);
 
 int expect_keyword(Parser *self, tKeyword keyword, Token *token);
-
-int expect_indent(Parser *self);
 
 int read_data_type(Parser *self, DataType **data_type);
 

@@ -3,6 +3,7 @@
 
 #include "parser.h"
 #include "scanner.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -10,6 +11,136 @@ static int is_close_paren(Token *token) { return token->type == T_RIGHT_PAREN; }
 
 static int is_close_paren_or_comma(Token *token) {
     return token->type == T_RIGHT_PAREN || token->type == T_COMMA;
+}
+
+static int parse_body_part(Parser *self, Token *next, AstPart *ast_part) {
+    switch (next->type) {
+    case T_INTEGER:
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_Int;
+        ast_part->Statement.right_side.Int.value =
+            (int)strtol(next->value, NULL, 10);
+        return 0;
+    case T_DOUBLE:
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_Double;
+        ast_part->Statement.right_side.Double.value = strtof(next->value, NULL);
+        return 0;
+    case T_STRING:
+        ast_part->tag = Statement;
+        ast_part->Statement.left_side = NULL;
+        ast_part->Statement.right_side.tag = ArithmeticPart_String;
+        ast_part->Statement.right_side.String.value = strdup(next->value);
+        if (ast_part->Statement.right_side.String.value == NULL) {
+            return 1;
+        }
+        return 0;
+    case T_LEFT_PAREN: {
+        Token *peeked;
+        if (peek_token(self, &peeked) == 0 && peeked->type == T_RIGHT_PAREN) {
+            Token close_paren;
+            next_token(self, &close_paren);
+            free_token(&close_paren);
+            ast_part->tag = Statement;
+            ast_part->Statement.left_side = NULL;
+            ast_part->Statement.right_side.tag = ArithmeticPart_Unit;
+            return 0;
+        }
+        return 1;
+    }
+    case T_IDENTIFIER: {
+        StatementBeginning statement_beginning;
+        statement_beginning.tag = StatementBeginning_Identifier;
+        statement_beginning.Identifier.name = next->value;
+        return parse_statement(self, statement_beginning, ast_part);
+    }
+    case T_KEY_WORD:
+        switch (next->keyword) {
+        case KW_if:
+            return parse_if(self, ast_part);
+        case KW_return:
+            fprintf(stderr, "RETURN NOT IMPLEMENTED\n");
+            return 1;
+        case KW_val:
+        case KW_var: {
+            StatementBeginning statement_beginning;
+            statement_beginning.tag = StatementBeginning_Mutability;
+            statement_beginning.Mutability.mutable = next->keyword == KW_var;
+            return parse_statement(self, statement_beginning, ast_part);
+        }
+        case KW_while:
+            return parse_while(self, ast_part);
+        default:
+            return 1;
+        }
+    default:
+        return 1;
+    }
+}
+
+int parse_body(Parser *self, short closing_indent, Ast *body) {
+    body->parts = NULL;
+    body->length = 0;
+    body->capacity = 0;
+
+    Token *peeked;
+    if (peek_token(self, &peeked) == 0 && peeked->type == T_LF) {
+        Token end_of_statement;
+        next_token(self, &end_of_statement);
+        free_token(&end_of_statement);
+    }
+    while (peek_token(self, &peeked) == 0 &&
+           (peeked->type == T_INDENT || peeked->type == T_DEDENT)) {
+        Token indent_token;
+        next_token(self, &indent_token);
+        if (indent_token.type == T_INDENT) {
+            self->indent += 1;
+        } else {
+            self->indent -= 1;
+        }
+        free_token(&indent_token);
+    }
+
+    while (self->indent > closing_indent) {
+        Token next;
+        if (next_token(self, &next) != 0) {
+            free_ast_vec(body);
+            return 1;
+        }
+        if (next.type == T_EOF) {
+            free_token(&next);
+            break;
+        }
+        if (next.type == T_LF) {
+            free_token(&next);
+            continue;
+        }
+        if (next.type == T_INDENT || next.type == T_DEDENT) {
+            if (next.type == T_INDENT) {
+                self->indent += 1;
+            } else {
+                self->indent -= 1;
+            }
+            free_token(&next);
+            continue;
+        }
+
+        AstPart body_part;
+        int status = parse_body_part(self, &next, &body_part);
+        free_token(&next);
+        if (status != 0) {
+            free_ast_vec(body);
+            return 1;
+        }
+        if (ast_vec_push(body, body_part) != 0) {
+            free_ast_part(&body_part);
+            free_ast_vec(body);
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int parse_arithmetics(Parser *self, char *precalculated_left_side,
