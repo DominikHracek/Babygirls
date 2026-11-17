@@ -16,13 +16,13 @@
 #include <string.h> //compare import with it's correct form
 
 // from parser call a function for counting @main and evaluate it
-int semantic_parse(Parser *self) {
+/*int semantic_parse(Parser *self) {
     if (self->main_found != 1) {
         fprintf(stderr, "No/many main found\n");
         return UNDEFINED_SEMANTICS;
     }
     return 0;
-}
+}*/
 
 static int function_handling(Parser *self, AstPart function) {
     // Go over signature and check if it's main
@@ -44,8 +44,6 @@ static int function_handling(Parser *self, AstPart function) {
         }
         element->tag = Symbol_Variable;
         element->Variable.mut = 0;
-        // no increment of indent needed anymore
-        element->Variable.indent = function.Function.signature.indent;
         element->Variable.name = strdup(source->name);
         if (element->Variable.name == NULL ||
             create_unknown_variable_data_type(source->data_type, &element->Variable.data_type)) {
@@ -117,9 +115,7 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
     Symbol *lookup_element = symtable_get(self->symtable, definition->VariableDefinition.name);
     //  if it is in HT, has tag Variable in HT, we check the indent of the element already in HT
     //  with ours and if that is matching then there is the same instance in HT already
-    if (lookup_element != NULL &&
-        (lookup_element->tag == Symbol_Variable &&
-         lookup_element->Variable.indent == definition->VariableDefinition.indent)) {
+    if ((lookup_element != NULL) && (lookup_element->tag == Symbol_Variable)) {
         fprintf(stderr, "Here is the problem with redef. Variable name is %s\n",
                 lookup_element->Variable.name);
         return REDEFINED_SEMANTICS;
@@ -131,7 +127,6 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
     }
     entry->tag = Symbol_Variable;
     entry->Variable.mut = definition->VariableDefinition.mutability;
-    entry->Variable.indent = definition->VariableDefinition.indent + 1;
     entry->Variable.name =
         strdup(definition->VariableDefinition.name); // name is a copy, never a pointer to AST
     // if the variable does not have type yet, it inherits it from the right side
