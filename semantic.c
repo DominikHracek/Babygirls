@@ -32,16 +32,11 @@ static int function_handling(Parser *self, AstPart function) {
         fprintf(stderr, "Main function or funciton declaration error\n");
         return INVALID_FUNCTION_ARGUMENTS;
     }
-
-    // for every parameter of the function i create a element and store its attributes
-    // so when i encounter it inside scope i will ask wether the variable was inserted hash
-    // table already and if they are then it's a success and I call
-    // Variable/FunctionCall/functionSignature
-    // element pointer is allocated as element of the  hash table and I insert it
+    // create scope
     symtable_enter_scope(self->symtable);
+    // for every parameter of the function create an element in symbol table and insert
     for (int i = 0; i < function.Function.signature.args.length; i++) {
         FunctionSignatureArgument *source = &function.Function.signature.args.items[i];
-
         // element pointer is allocated as element of the  hash table and I insert it
         Symbol *element = malloc(sizeof(Symbol));
         if (element == NULL) {
@@ -49,15 +44,18 @@ static int function_handling(Parser *self, AstPart function) {
         }
         element->tag = Symbol_Variable;
         element->Variable.mut = 0;
-        element->Variable.indent = function.Function.signature.indent + 1;
+        // no increment of indent needed anymore
+        element->Variable.indent = function.Function.signature.indent;
         element->Variable.name = strdup(source->name);
         if (element->Variable.name == NULL ||
             create_unknown_variable_data_type(source->data_type, &element->Variable.data_type)) {
             free(element->Variable.name);
             free(element);
+            symtable_free(self->symtable);
             return INTERNAL_ERROR;
         }
         if (symtable_insert(self->symtable, element) != 0) {
+            symtable_free(self->symtable);
             return REDEFINED_SEMANTICS;
         }
     }
@@ -65,11 +63,12 @@ static int function_handling(Parser *self, AstPart function) {
     //  Function or main function are valid so enter function body
     //  Go over funciton body and analyze each tag
     int result = analyze_ast(self, &function.Function.body);
-    symtable_leave_scope(self->symtable);
     if (result != 0) {
         return result; // body returned specific error code
     }
-    return 0; // no errors in the body and in the function itself
+    symtable_free(self->symtable);
+
+    return 0; // no errors in the body or in the function itself
 } //-------------------------------------------------------------------------------------------------
 static const char *data_type_name(DataType t) {
     switch (t) {
