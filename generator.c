@@ -27,6 +27,19 @@ static void emit_coerce_to_double(void) {
     printf("PUSHS GF@%%tmp_op1\n");
 }
 
+//navratovy typ prave generovane funkce 
+static DataType current_return_type = DataType_Unit;
+
+//uprava hodnoty na vrcholu zasobniku podle navratoveho typu
+static void emit_fix_return_value(void) {
+    if (current_return_type == DataType_Unit) {
+        printf("POPS GF@%%tmp_discard\n");   //hodnota se zahodi
+        printf("PUSHS nil@nil\n");
+    } else if (current_return_type == DataType_Double) {
+        emit_coerce_to_double();     
+    }
+}
+
 //dopredna deklarace (funkce se volaji navzajem)
 static int generate_expression_stack(ArithmeticPart *part);
 static void print_string_escape(const char *str);
@@ -574,17 +587,16 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
             case If: {
                 static int if_counter = 0;
                 int current_if = if_counter++;
-                
                 //vyhodnoceni podminky na zasobnik
                 if (generate_expression_stack(&part.If.condition->Arithmetic) != 0)
                     return 99;
-                
                 //pokud podminka false, skok do else vetve
                 printf("PUSHS bool@false\n");
                 printf("JUMPIFEQS %%if_else_%d\n", current_if);
                 
                 //then vetev
-                generate_ast_nodes(&part.If.body, 0); 
+                if (generate_ast_nodes(&ast->parts[i].If.body, 0) != 0)
+                    return 99;
                 printf("JUMP %%if_end_%d\n", current_if); //po provedeni then preskoceni else
                 
                 //else vetev
@@ -600,20 +612,13 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                 }
                 break;
             }
-            // TODO: odkomentovat az parser prida tag 'Return' do AstPartTag
-            /*
-            case Return: { 
-                //vyhodnoceni vyrazu, ktery se ma vratit z funkce
-                generate_expression_stack(&part.Return.right_side); 
-                
-                //pokud funkce co vraci unit, zahodit vysledek a vratit nill
-                // (Toto se musi dodelat, az parser zacne predavat informaci o navratovem typu funkce sem do uzlu)
-
+            case Return:
+                if (generate_expression_stack(&ast->parts[i].Return.expression) != 0)
+                    return 99;
+                emit_fix_return_value(); 
                 printf("POPFRAME\n");
                 printf("RETURN\n");
                 break;
-            }
-            */
            default:
                 fprintf(stderr, "Generátor: Neznámý uzel AST!\n");
                 return 99;
@@ -651,14 +656,6 @@ int generate_code(Ast *ast) {
             printf("EXIT int@0\n"); //kdyz main skonci, program se ihned ukonci
             break;
         }
-    }  
-    
-    //TODO: pozdeji smazat, nakonec musi mit main
-    if (has_main == 0) {
-        printf("CREATEFRAME\n");
-        printf("PUSHFRAME\n");
-        declare_vars_ast(ast);
     }
-
     return generate_ast_nodes(ast, 0);
 }
