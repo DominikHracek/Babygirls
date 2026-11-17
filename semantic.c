@@ -32,6 +32,15 @@ static const char *data_type_name(DataType t) {
     }
     return "<garbage>";
 } //-------------------------------------------------------------------------------------------------
+// since I can not find out the return type of function in which Return is as a element in function
+// body I have to create this struct which will save the type of function I enter
+// there are no nested functions so there can be only one active function at the time
+// if i would not have that checkmark i would not return right datatype when "return" line occours
+static struct {
+    // am I currently analyzing the inside of a function?
+    int body_indicator;
+    DataType current_function_datatype;
+} current_function;
 // from parser call a function for counting @main and evaluate it
 /*int semantic_parse(Parser *self) {
     if (self->main_found != 1) {
@@ -74,10 +83,15 @@ static int function_handling(Parser *self, AstPart function) {
             return REDEFINED_SEMANTICS;
         }
     }
-
-    //  Function or main function are valid so enter function body
-    //  Go over funciton body and analyze each tag
+    // store current function datatype and set body_indicator to 1 since I enter a function body
+    current_function.body_indicator = 1;
+    current_function.current_function_datatype = function.Function.signature.return_type;
+    //   Function or main function are valid so enter function body
+    //   Go over funciton body and analyze each tag
     int result = analyze_ast(self, &function.Function.body);
+    // decremenet after leaving function body
+    current_function.body_indicator--;
+
     if (result != 0) {
         return result; // body returned specific error code
     }
@@ -405,6 +419,29 @@ int analyze_ast(Parser *self, Ast *ast) {
             if (result != 0) {
                 return result;
             }
+            break;
+        case Return:
+            // I want to be inside the body when I am here since this checks return datatype
+            // conditions
+            if (current_function.body_indicator != 1) {
+                return OTHER_SEMANTIC_ERROR;
+            }
+            DataType returning_datatype;
+            // let the expression_type check the type of the data type I am returning
+            result = expression_type(self, &ast->parts[i].Return.expression, &returning_datatype);
+            if (result != 0) {
+                // something went wrong inside expression
+                return result;
+            }
+            // parser handles "return" line as ArithmeticPart_Unit
+            if ((current_function.current_function_datatype != DataType_Unit) &&
+                (compare_datatypes(current_function.current_function_datatype,
+                                   returning_datatype) != 0)) {
+                FAIL(INCOMPATIBLE_TYPES, "return: function returns %s, got %s",
+                     data_type_name(current_function.current_function_datatype),
+                     data_type_name(returning_datatype));
+            }
+
             break;
         case If:
             break;
