@@ -302,9 +302,7 @@ void free_ast_part(AstPart *ast_part) {
         free(ast_part->Import.name);
         break;
     case If:
-        free_ast_part(ast_part->If.condition);
-        free(ast_part->If.condition);
-        free_ast_vec(&ast_part->If.body);
+        free_if(&ast_part->If);
         break;
     case While:
         free_ast_part(ast_part->While.condition);
@@ -320,7 +318,32 @@ void free_ast_part(AstPart *ast_part) {
     case Arithmetic:
         free_arithmetic_part(&ast_part->Arithmetic);
         break;
+    case Return:
+        free_arithmetic_part(&ast_part->Return.expression);
+        break;
     }
+}
+
+void free_if(IfStatement *if_statement) {
+    free_ast_part(if_statement->condition);
+    free(if_statement->condition);
+    free_ast_vec(&if_statement->body);
+    if (if_statement->else_statement != NULL) {
+        free_else(if_statement->else_statement);
+    }
+}
+
+void free_else(Else *else_statement) {
+    switch (else_statement->tag) {
+    case Else_Else_Statement:
+        free_ast_vec(&else_statement->Else_Statement.body);
+        break;
+    case Else_ElseIf:
+        free_if(else_statement->ElseIf);
+        free(else_statement->ElseIf);
+        break;
+    }
+    free(else_statement);
 }
 
 void free_arithmetic_part(ArithmeticPart *arithmetic_part) {
@@ -352,6 +375,21 @@ void free_data_type_with_value(DataTypeWithValue *data_type) {
     if (data_type->tag == DataTypeWithValue_String) {
         free(data_type->String.value);
     }
+}
+
+int create_unknown_variable_data_type(DataType *data_type,
+                                      VariableDataType **variable_data_type) {
+    if (data_type == NULL) {
+        *variable_data_type = NULL;
+        return 0;
+    }
+    *variable_data_type = malloc(sizeof(VariableDataType));
+    if (*variable_data_type == NULL) {
+        return 1;
+    }
+    (*variable_data_type)->tag = Unknown;
+    (*variable_data_type)->Unknown = *data_type;
+    return 0;
 }
 
 void free_variable_data_type(VariableDataType *variable_data_type) {
@@ -463,32 +501,6 @@ int expect_keyword(Parser *self, tKeyword keyword, Token *token) {
     return 0;
 }
 
-int expect_indent(Parser *self) {
-    Token *peeked;
-    while (1) {
-        if (peek_token(self, &peeked) != 0) {
-            return 1;
-        }
-        if (peeked->type == T_INDENT) {
-            Token indent_token;
-            next_token(self, &indent_token);
-            free_token(&indent_token);
-            self->indent += 1;
-        } else if (peeked->type == T_DEDENT) {
-            Token indent_token;
-            next_token(self, &indent_token);
-            free_token(&indent_token);
-            self->indent -= 1;
-        } else {
-            break;
-        }
-    }
-    if (peeked->type == T_EOF) {
-        return 1;
-    }
-    return 0;
-}
-
 int read_data_type(Parser *self, DataType **data_type) {
     *data_type = NULL;
     Token *peeked;
@@ -574,6 +586,19 @@ int arithmetic_part_from_token(Parser *self, Token *token,
     }
 }
 
+static int expect_line_end(Parser *self) {
+    Token *peeked;
+    if (peek_token(self, &peeked) != 0) {
+        return 1;
+    }
+    if (peeked->type == T_LF) {
+        Token end_of_statement;
+        next_token(self, &end_of_statement);
+        free_token(&end_of_statement);
+    }
+    return 0;
+}
+
 int parse(Parser *self) {
     AstPart import;
     if (parse_import(self, &import) != 0) {
@@ -583,177 +608,54 @@ int parse(Parser *self) {
         free_ast_part(&import);
         return 1;
     }
+
+    if (expect_line_end(self) != 0) {
+        return 1;
+    }
+    self->indent = 0;
     while (1) {
-        Token next;
-        if (next_token(self, &next) != 0) {
+        Token def;
+        if (next_token(self, &def) != 0) {
             return 1;
         }
-        if (next.type == T_EOF) {
-            free_token(&next);
+        if (def.type == T_EOF) {
+            free_token(&def);
             break;
         }
-        AstPart ast_part;
-        int status = parse_unknown(self, &next, &ast_part);
-        free_token(&next);
-        if (status == 2) {
-            continue;
-        }
-        if (status != 0) {
+        int is_main = def.type == T_AT;
+        if (!is_main && (def.type != T_KEY_WORD || def.keyword != KW_def)) {
+            free_token(&def);
             return 1;
         }
-        if (ast_push(self, ast_part) != 0) {
-            free_ast_part(&ast_part);
+        free_token(&def);
+
+        if (is_main) {
+            Token main_identifier;
+            if (expect_token(self, T_IDENTIFIER, &main_identifier) != 0) {
+                return 1;
+            }
+            int is_main_name = strcmp(main_identifier.value, "main") == 0;
+            free_token(&main_identifier);
+            if (!is_main_name) {
+                return 1;
+            }
+        }
+
+        AstPart function;
+        if (parse_function(self, is_main, &function) != 0) {
             return 1;
         }
+        if (ast_push(self, function) != 0) {
+            free_ast_part(&function);
+            return 1;
+        }
+
+        if (expect_line_end(self) != 0) {
+            return 1;
+        }
+        self->indent = 0;
     }
     return 0;
-}
-
-static int is_line_end(Token *token) { return token->type == T_LF; }
-
-int parse_unknown(Parser *self, Token *next, AstPart *ast_part) {
-    switch (next->type) {
-    case T_LF:
-        return 2;
-    case T_INDENT:
-        self->indent += 1;
-        return 2;
-    case T_DEDENT:
-        self->indent -= 1;
-        return 2;
-    case T_KEY_WORD:
-        switch (next->keyword) {
-        case KW_def:
-            if (parse_function(self, 0, ast_part) != 0) {
-                return 1;
-            }
-            return 0;
-        // NOTE: this should be probably removed as there can only be a single
-        // import statement at the top of the file given the project description
-        case KW_import:
-            if (parse_import(self, ast_part) != 0) {
-                return 1;
-            }
-            return 0;
-        case KW_val: {
-            Token name_token;
-            if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
-                return 1;
-            }
-            int mutability = 0;
-            int status =
-                parse_statement(self, name_token.value, &mutability, ast_part);
-            free_token(&name_token);
-            if (status != 0) {
-                return 1;
-            }
-            return 0;
-        }
-        case KW_var: {
-            Token name_token;
-            if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
-                return 1;
-            }
-            int mutability = 1;
-            int status =
-                parse_statement(self, name_token.value, &mutability, ast_part);
-            free_token(&name_token);
-            if (status != 0) {
-                return 1;
-            }
-            return 0;
-        }
-        case KW_while:
-            if (parse_while(self, ast_part) != 0) {
-                return 1;
-            }
-            return 0;
-        case KW_if:
-            if (parse_if(self, ast_part) != 0) {
-                return 1;
-            }
-            return 0;
-        case KW_return: {
-            ArithmeticPart right_side;
-            if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE,
-                                  is_line_end, &right_side) != 0) {
-                return 1;
-            }
-            ast_part->tag = Statement;
-            ast_part->Statement.left_side = NULL;
-            ast_part->Statement.right_side = right_side;
-            return 0;
-        }
-        default:
-            return 1;
-        }
-    case T_DOUBLE:
-        ast_part->tag = Statement;
-        ast_part->Statement.left_side = NULL;
-        ast_part->Statement.right_side.tag = ArithmeticPart_Double;
-        ast_part->Statement.right_side.Double.value = strtof(next->value, NULL);
-        return 0;
-    case T_IDENTIFIER: {
-        int status = parse_statement(self, next->value, NULL, ast_part);
-        if (status != 0) {
-            return 1;
-        }
-        return 0;
-    }
-    case T_INTEGER:
-        ast_part->tag = Statement;
-        ast_part->Statement.left_side = NULL;
-        ast_part->Statement.right_side.tag = ArithmeticPart_Int;
-        ast_part->Statement.right_side.Int.value =
-            (int)strtol(next->value, NULL, 10);
-        return 0;
-    case T_STRING:
-        ast_part->tag = Statement;
-        ast_part->Statement.left_side = NULL;
-        ast_part->Statement.right_side.tag = ArithmeticPart_String;
-        ast_part->Statement.right_side.String.value = strdup(next->value);
-        if (ast_part->Statement.right_side.String.value == NULL) {
-            return 1;
-        }
-        return 0;
-    case T_LEFT_PAREN: {
-        Token *peeked;
-        if (peek_token(self, &peeked) == 0 && peeked->type == T_RIGHT_PAREN) {
-            Token close_paren;
-            next_token(self, &close_paren);
-            free_token(&close_paren);
-            ast_part->tag = Statement;
-            ast_part->Statement.left_side = NULL;
-            ast_part->Statement.right_side.tag = ArithmeticPart_Unit;
-            return 0;
-        }
-        return 1;
-    }
-    case T_AT: {
-        self->main_found += 1;
-
-        Token main_identifier;
-        if (expect_token(self, T_IDENTIFIER, &main_identifier) != 0) {
-            return 1;
-        }
-        int is_main = strcmp(main_identifier.value, "main") == 0;
-        free_token(&main_identifier);
-        if (!is_main) {
-            return 1;
-        }
-        Token def_token;
-        if (expect_keyword(self, KW_def, &def_token) != 0) {
-            return 1;
-        }
-        free_token(&def_token);
-        if (parse_function(self, 1, ast_part) != 0) {
-            return 1;
-        }
-        return 0;
-    }
-    default:
-        return 1;
-    }
 }
 
 int parse_import(Parser *self, AstPart *ast_part) {

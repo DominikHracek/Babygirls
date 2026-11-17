@@ -28,7 +28,6 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
         return 1;
     }
     (*left_side)->tag = StatementLeftSide_VariableDefinition;
-    (*left_side)->VariableDefinition.indent = self->indent;
     (*left_side)->VariableDefinition.name = strdup(name);
     if ((*left_side)->VariableDefinition.name == NULL) {
         free(*left_side);
@@ -44,15 +43,23 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
 // NOTE: can we just return an `AstPart`? Because Int(int) is already in AstPart
 // so the ArithmeticPart can just become yet another variant of the `ArtPart`
 // enum
-int parse_statement(Parser *self, char *name, int *variable_mutability,
+int parse_statement(Parser *self, StatementBeginning statement_beginning,
                     AstPart *ast_part) {
     StatementLeftSide *left_side;
-    if (variable_mutability != NULL) {
-        if (parse_left_side_statement(self, *variable_mutability, name,
-                                      &left_side) != 0) {
+    if (statement_beginning.tag == StatementBeginning_Mutability) {
+        Token name_token;
+        if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
+            return 1;
+        }
+        int status = parse_left_side_statement(
+            self, statement_beginning.Mutability.mutable, name_token.value,
+            &left_side);
+        free_token(&name_token);
+        if (status != 0) {
             return 1;
         }
     } else {
+        char *name = statement_beginning.Identifier.name;
         Token *peeked;
         int peek_status = peek_token(self, &peeked);
         if (peek_status == 0 && peeked->type == T_EOF) {

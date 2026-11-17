@@ -21,9 +21,6 @@ typedef struct {
 
         struct {
             int is_main;
-            // NOTE: this can probably be dropped because, afaik, functions
-            // cannot be declared anywhere except indent 0
-            short indent;
             char *name;
             FunctionSignatureArguments args;
             DataType return_type;

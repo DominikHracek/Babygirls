@@ -55,7 +55,6 @@ int symbol_from_function_signature(FunctionSignature *signature,
     }
     (*symbol)->tag = Symbol_FunctionSignature;
     (*symbol)->FunctionSignature.is_main = signature->is_main;
-    (*symbol)->FunctionSignature.indent = signature->indent;
     (*symbol)->FunctionSignature.name = strdup(signature->name);
     if ((*symbol)->FunctionSignature.name == NULL) {
         free(*symbol);
@@ -111,7 +110,6 @@ static int create_builtin_function(HashTable *self, char *name,
     // return types are specified in the arguments
     symbol->tag = Symbol_FunctionSignature;
     symbol->FunctionSignature.is_main = 0;
-    symbol->FunctionSignature.indent = 0;
     symbol->FunctionSignature.args.items = NULL;
     symbol->FunctionSignature.args.length = 0;
     symbol->FunctionSignature.args.capacity = 0;
