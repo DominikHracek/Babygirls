@@ -4,6 +4,7 @@
 //! of this file is. It is only used for debugging purposes
 
 #include "debug.h"
+#include "parser.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -667,6 +668,56 @@ void debug_ast_parts(FILE *out, const Ast *value, int indent) {
     fputc(']', out);
 }
 
+static void debug_else(FILE *out, const Else *value, int indent);
+
+static void debug_if(FILE *out, const IfStatement *value, int indent) {
+    fputs("If {\n", out);
+    pad(out, indent + 1);
+    fputs("condition: ", out);
+    debug_ast_part(out, value->condition, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent + 1);
+    fputs("body: ", out);
+    debug_ast_parts(out, &value->body, indent + 1);
+    fputs(",\n", out);
+    pad(out, indent + 1);
+    fputs("else: ", out);
+    if (value->else_statement == NULL) {
+        fputs("None", out);
+    } else {
+        fputs("Some(\n", out);
+        pad(out, indent + 2);
+        debug_else(out, value->else_statement, indent + 2);
+        fputs(",\n", out);
+        pad(out, indent + 1);
+        fputc(')', out);
+    }
+    fputs(",\n", out);
+    pad(out, indent);
+    fputc('}', out);
+}
+
+static void inner_if(FILE *out, const void *value, int indent) {
+    debug_if(out, (const IfStatement *)value, indent);
+}
+
+static void debug_else(FILE *out, const Else *value, int indent) {
+    switch (value->tag) {
+    case Else_Else_Statement:
+        fputs("Else {\n", out);
+        pad(out, indent + 1);
+        fputs("body: ", out);
+        debug_ast_parts(out, &value->Else_Statement.body, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
+    case Else_ElseIf:
+        debug_single(out, "ElseIf", indent, inner_if, value->ElseIf);
+        break;
+    }
+}
+
 void debug_ast_part(FILE *out, const AstPart *value, int indent) {
     switch (value->tag) {
     case Function:
@@ -692,17 +743,7 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
         fputc('}', out);
         break;
     case If:
-        fputs("If {\n", out);
-        pad(out, indent + 1);
-        fputs("condition: ", out);
-        debug_ast_part(out, value->If.condition, indent + 1);
-        fputs(",\n", out);
-        pad(out, indent + 1);
-        fputs("body: ", out);
-        debug_ast_parts(out, &value->If.body, indent + 1);
-        fputs(",\n", out);
-        pad(out, indent);
-        fputc('}', out);
+        debug_single(out, "If", indent, inner_if, &value->If);
         break;
     case While:
         fputs("While {\n", out);
@@ -743,6 +784,15 @@ void debug_ast_part(FILE *out, const AstPart *value, int indent) {
     case Arithmetic:
         debug_single(out, "Arithmetic", indent, inner_arithmetic_part,
                      &value->Arithmetic);
+        break;
+    case Return:
+        fputs("Return {\n", out);
+        pad(out, indent + 1);
+        fputs("expression: ", out);
+        debug_arithmetic_part(out, &value->Return.expression, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
         break;
     }
 }

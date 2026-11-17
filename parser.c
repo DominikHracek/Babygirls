@@ -302,9 +302,7 @@ void free_ast_part(AstPart *ast_part) {
         free(ast_part->Import.name);
         break;
     case If:
-        free_ast_part(ast_part->If.condition);
-        free(ast_part->If.condition);
-        free_ast_vec(&ast_part->If.body);
+        free_if(&ast_part->If);
         break;
     case While:
         free_ast_part(ast_part->While.condition);
@@ -320,7 +318,32 @@ void free_ast_part(AstPart *ast_part) {
     case Arithmetic:
         free_arithmetic_part(&ast_part->Arithmetic);
         break;
+    case Return:
+        free_arithmetic_part(&ast_part->Return.expression);
+        break;
     }
+}
+
+void free_if(IfStatement *if_statement) {
+    free_ast_part(if_statement->condition);
+    free(if_statement->condition);
+    free_ast_vec(&if_statement->body);
+    if (if_statement->else_statement != NULL) {
+        free_else(if_statement->else_statement);
+    }
+}
+
+void free_else(Else *else_statement) {
+    switch (else_statement->tag) {
+    case Else_Else_Statement:
+        free_ast_vec(&else_statement->Else_Statement.body);
+        break;
+    case Else_ElseIf:
+        free_if(else_statement->ElseIf);
+        free(else_statement->ElseIf);
+        break;
+    }
+    free(else_statement);
 }
 
 void free_arithmetic_part(ArithmeticPart *arithmetic_part) {

@@ -209,6 +209,32 @@ typedef struct {
     };
 } StatementLeftSide;
 
+typedef struct IfStatement IfStatement;
+
+typedef struct Else Else;
+
+typedef enum {
+    Else_Else_Statement,
+    Else_ElseIf,
+} ElseTag;
+
+struct IfStatement {
+    AstPart *condition;
+    Ast body;
+    Else *else_statement;
+};
+
+struct Else {
+    ElseTag tag;
+    union {
+        struct {
+            Ast body;
+        } Else_Statement;
+
+        IfStatement *ElseIf;
+    };
+};
+
 typedef enum {
     Function,
     Import,
@@ -216,6 +242,7 @@ typedef enum {
     While,
     Statement,
     Arithmetic,
+    Return,
 } AstPartTag;
 
 struct AstPart {
@@ -230,10 +257,7 @@ struct AstPart {
             char *name;
         } Import;
 
-        struct {
-            AstPart *condition;
-            Ast body;
-        } If;
+        IfStatement If;
 
         struct {
             AstPart *condition;
@@ -247,6 +271,10 @@ struct AstPart {
         } Statement;
 
         ArithmeticPart Arithmetic;
+
+        struct {
+            ArithmeticPart expression;
+        } Return;
     };
 };
 
@@ -282,6 +310,10 @@ void free_ast_vec(Ast *ast);
 
 void free_ast_part(AstPart *ast_part);
 
+void free_if(IfStatement *if_statement);
+
+void free_else(Else *else_statement);
+
 void free_arithmetic_part(ArithmeticPart *arithmetic_part);
 
 void free_function_signature_arguments(FunctionSignatureArguments *arguments);
@@ -309,7 +341,7 @@ int parse_body(Parser *self, short closing_indent, Ast *body);
 
 int parse_while(Parser *self, AstPart *ast_part);
 
-int parse_if(Parser *self, AstPart *ast_part);
+int parse_if(Parser *self, IfStatement *if_statement);
 
 int parse_arithmetics(Parser *self, char *precalculated_left_side,
                       short precedence,

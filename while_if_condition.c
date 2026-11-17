@@ -3,9 +3,10 @@
 
 #include "parser.h"
 #include "scanner.h"
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static int is_line_end(Token *token) { return token->type == T_LF; }
 
 static int is_close_paren(Token *token) { return token->type == T_RIGHT_PAREN; }
 
@@ -59,10 +60,12 @@ static int parse_body_part(Parser *self, Token *next, AstPart *ast_part) {
     case T_KEY_WORD:
         switch (next->keyword) {
         case KW_if:
-            return parse_if(self, ast_part);
+            ast_part->tag = If;
+            return parse_if(self, &ast_part->If);
         case KW_return:
-            fprintf(stderr, "RETURN NOT IMPLEMENTED\n");
-            return 1;
+            ast_part->tag = Return;
+            return parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE,
+                                     is_line_end, &ast_part->Return.expression);
         case KW_val:
         case KW_var: {
             StatementBeginning statement_beginning;
