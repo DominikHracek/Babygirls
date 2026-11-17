@@ -1,10 +1,4 @@
-#define FAIL(code, ...)                                                                            \
-    do {                                                                                           \
-        fprintf(stderr, "[%s:%d] ", __FILE__, __LINE__);                                           \
-        fprintf(stderr, __VA_ARGS__);                                                              \
-        fputc('\n', stderr);                                                                       \
-        return (code);                                                                             \
-    } while (0)
+
 #include "semantic.h"
 #include "symtable.h"
 #define _POSIX_C_SOURCE 200809L
@@ -14,7 +8,30 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h> //compare import with it's correct form
+//-------------------------------------------------------------------------------------------------
+#define FAIL(code, ...)                                                                            \
+    do {                                                                                           \
+        fprintf(stderr, "[%s:%d] ", __FILE__, __LINE__);                                           \
+        fprintf(stderr, __VA_ARGS__);                                                              \
+        fputc('\n', stderr);                                                                       \
+        return (code);                                                                             \
+    } while (0)
 
+static const char *data_type_name(DataType t) {
+    switch (t) {
+    case DataType_Any:
+        return "Any";
+    case DataType_Int:
+        return "Int";
+    case DataType_String:
+        return "String";
+    case DataType_Double:
+        return "Double";
+    case DataType_Unit:
+        return "Unit";
+    }
+    return "<garbage>";
+} //-------------------------------------------------------------------------------------------------
 // from parser call a function for counting @main and evaluate it
 /*int semantic_parse(Parser *self) {
     if (self->main_found != 1) {
@@ -49,11 +66,11 @@ static int function_handling(Parser *self, AstPart function) {
             create_unknown_variable_data_type(source->data_type, &element->Variable.data_type)) {
             free(element->Variable.name);
             free(element);
-            symtable_free(self->symtable);
+            symtable_leave_scope(self->symtable);
             return INTERNAL_ERROR;
         }
         if (symtable_insert(self->symtable, element) != 0) {
-            symtable_free(self->symtable);
+            symtable_leave_scope(self->symtable);
             return REDEFINED_SEMANTICS;
         }
     }
@@ -64,30 +81,21 @@ static int function_handling(Parser *self, AstPart function) {
     if (result != 0) {
         return result; // body returned specific error code
     }
-    symtable_free(self->symtable);
+    symtable_leave_scope(self->symtable);
 
     return 0; // no errors in the body or in the function itself
-} //-------------------------------------------------------------------------------------------------
-static const char *data_type_name(DataType t) {
-    switch (t) {
-    case DataType_Any:
-        return "Any";
-    case DataType_Int:
-        return "Int";
-    case DataType_String:
-        return "String";
-    case DataType_Double:
-        return "Double";
-    case DataType_Unit:
-        return "Unit";
-    }
-    return "<garbage>";
-} //-------------------------------------------------------------------------------------------------
+}
 // Helper function: Double variable should accept Int value
 int compare_datatypes(DataType left_side_target, DataType right_side_value) {
+    // for print, toStr ...
+    if (left_side_target == DataType_Any) {
+        return 0;
+    }
+    // actuall comparison
     if (left_side_target == right_side_value) {
         return 0;
     }
+    // conversion
     if ((left_side_target == DataType_Double) && (right_side_value == DataType_Int)) {
         return 0;
     }
@@ -140,7 +148,7 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
     return 0;
 }
 
-//  function for decieding data type from a left side in HT
+// Helper function : decieding data type from a left side in HT
 static DataType variable_type(Symbol *entry) {
     // value of variable datatype
     VariableDataType *value = entry->Variable.data_type;
@@ -217,7 +225,6 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         if (result != 0) {
             return result;
         }
-        // TODO COMPARE FUNCTION FOR TYPE CONVERSION
         if (left != right) {
             FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
                  data_type_name(right));
@@ -269,20 +276,68 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
 
     case ArithmeticPart_Identifier:
         // look up name, if its in HT continue
-        Symbol *entry = symtable_get(self->symtable, arithmetic->Identifier.name);
+        Symbol *identifier = symtable_get(self->symtable, arithmetic->Identifier.name);
         // if it is not in HT or is but has different tag then error
-        if (entry == NULL || entry->tag != Symbol_Variable) {
+        if (identifier == NULL || identifier->tag != Symbol_Variable) {
             fprintf(stderr, " ' %s ' in arithmetic part not in HT\n", arithmetic->Identifier.name);
+
             return UNDEFINED_SEMANTICS;
         } // if the identifier is in the HT then we return data type of identifier
-        *expression_datatype = variable_type(entry);
+        *expression_datatype = variable_type(identifier);
         break;
-        //========================================================================================
 
     case ArithmeticPart_FunctionCall:
-        // let it slide for now
+        // check if the name occours in HT
+
+        Symbol *fun_call = symtable_get(self->symtable, arithmetic->FunctionCall.name);
+        if ((fun_call == NULL) || (fun_call->tag != Symbol_FunctionSignature)) {
+            return UNDEFINED_SEMANTICS;
+        }
+
+        int signature_argument_count = fun_call->FunctionSignature.args.length;
+        int fun_call_argument_count = arithmetic->FunctionCall.arguments.length;
+        if (signature_argument_count != fun_call_argument_count) {
+            return INVALID_FUNCTION_ARGUMENTS;
+        }
+        // go over arguments of the function and check if their type matches the type of function it
+        // is callin'
+        for (int i = 0; i < fun_call_argument_count; i++) {
+            // function call argument data type to store
+            DataType argument_data_type;
+            // we can pass expression as argument so I have to check if datatype of expression
+            // matches the one in definition
+
+            ArithmeticPart *argument_expression =
+                arithmetic->FunctionCall.arguments.items[i].data_type;
+            if (argument_expression == NULL) {
+                FAIL(INTERNAL_ERROR,
+                     "call to %s: argument %d has no expression (parser left it NULL)",
+                     arithmetic->FunctionCall.name, i + 1);
+            }
+            int finom = expression_type(self, argument_expression, &argument_data_type);
+            if (finom != 0) {
+                return finom;
+            }
+
+            int result = expression_type(
+                self, arithmetic->FunctionCall.arguments.items[i].data_type, &argument_data_type);
+            // checking if all is okay in the expression
+            if (result != 0) {
+                return result;
+            }
+
+            // checking if the types match
+            if (compare_datatypes(*fun_call->FunctionSignature.args.items[i].data_type,
+                                  argument_data_type) != 0) {
+                FAIL(INVALID_FUNCTION_ARGUMENTS, "call to %s: argument %d is %s, expected %s",
+                     arithmetic->FunctionCall.name, i + 1, data_type_name(argument_data_type),
+                     data_type_name(*fun_call->FunctionSignature.args.items[i].data_type));
+                return INVALID_FUNCTION_ARGUMENTS;
+            }
+        }
+
+        *expression_datatype = fun_call->FunctionSignature.return_type;
         break;
-        //========================================================================================
     }
 
     return 0;
