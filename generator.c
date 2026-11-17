@@ -9,10 +9,51 @@
 #define MAX_VARS 1024
 static const char *declared_vars[MAX_VARS];
 static int declared_count = 0;
+//dopredna deklarace (funkce se volaji navzajem)
+static int generate_expression_stack(ArithmeticPart *part);
+static void print_string_escape(const char *str);
+static int generate_ast_nodes(Ast *ast, int keep_last);
+static void declare_vars_ast(Ast *ast);
 
 //vyresetuje mnozinu jmen pred zpracovanim nove funkce
 static void reset_declared_vars(void) {
     declared_count = 0;
+}
+
+//vygeneruje if (vcetne else a else if retezu)
+static int generate_if(IfStatement *stmt) {
+    static int if_counter = 0;
+    int id = if_counter++;
+    if (generate_expression_stack(&stmt->condition->Arithmetic) != 0)
+        return 99;
+    printf("PUSHS bool@false\n");
+    printf("JUMPIFEQS %%if_else_%d\n", id);
+    if (generate_ast_nodes(&stmt->body, 0) != 0)
+        return 99;
+    printf("JUMP %%if_end_%d\n", id);
+    printf("LABEL %%if_else_%d\n", id);
+    Else *e = stmt->else_statement;
+    if (e != NULL) {
+        if (e->tag == Else_ElseIf) {
+            if (generate_if(e->ElseIf) != 0)
+                return 99;
+        } else if (generate_ast_nodes(&e->Else_Statement.body, 0) != 0) {
+            return 99;
+        }
+    }
+    printf("LABEL %%if_end_%d\n", id);
+    return 0;
+}
+
+//DEFVAR pro promenne v then, else a else if vetvich
+static void declare_vars_if(IfStatement *stmt) {
+    declare_vars_ast(&stmt->body);
+    Else *e = stmt->else_statement;
+    if (e == NULL) return;
+    if (e->tag == Else_ElseIf)
+        declare_vars_if(e->ElseIf);
+    else
+        declare_vars_ast(&e->Else_Statement.body);
 }
 
 //pomocna funkce pro konverzi vrcholu zasobniku na float
@@ -39,10 +80,6 @@ static void emit_fix_return_value(void) {
         emit_coerce_to_double();     
     }
 }
-
-//dopredna deklarace (funkce se volaji navzajem)
-static int generate_expression_stack(ArithmeticPart *part);
-static void print_string_escape(const char *str);
 
 //pomocna funkce pro vypis retezce
 static void print_string_escape(const char *str) {
@@ -442,7 +479,7 @@ static int generate_expression_stack(ArithmeticPart *part) {
         break;
 
     default:
-            fprintf(stderr, "Generátor: Neznámý typ výrazu!\n");
+            fprintf(stderr, "Neznámý typ výrazu!\n");
             return 99;
     }
     return 0;
@@ -473,8 +510,8 @@ static void declare_vars_ast(Ast *ast) {
             case While: 
                 declare_vars_ast(&p->While.body); 
                 break;
-            case If:    
-                declare_vars_ast(&p->If.body);    
+            case If:
+                declare_vars_if(&p->If);
                 break;
             default: 
                 break;
@@ -584,34 +621,13 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                 break;
             }
 
-            case If: {
-                static int if_counter = 0;
-                int current_if = if_counter++;
-                //vyhodnoceni podminky na zasobnik
-                if (generate_expression_stack(&part.If.condition->Arithmetic) != 0)
+            case If:
+                if (generate_if(&part.If) != 0)
                     return 99;
-                //pokud podminka false, skok do else vetve
-                printf("PUSHS bool@false\n");
-                printf("JUMPIFEQS %%if_else_%d\n", current_if);
-                
-                //then vetev
-                if (generate_ast_nodes(&ast->parts[i].If.body, 0) != 0)
-                    return 99;
-                printf("JUMP %%if_end_%d\n", current_if); //po provedeni then preskoceni else
-                
-                //else vetev
-                printf("LABEL %%if_else_%d\n", current_if);
-                
-                //TODO: Odkomentovat az 'else_body' do parser.h
-                // if (part.If.else_body.parts != NULL) {
-                //     generate_ast_nodes(&part.If.else_body, 0); 
-                // }
-                printf("LABEL %%if_end_%d\n", current_if);
-                if (is_last && keep_last) {
+                if (is_last && keep_last)
                     push_nil = 1; //podmineny prikaz nevraci hodnotu
-                }
-                break;
-            }
+            break;
+            
             case Return:
                 if (generate_expression_stack(&ast->parts[i].Return.expression) != 0)
                     return 99;
