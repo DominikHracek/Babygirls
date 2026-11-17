@@ -1,3 +1,10 @@
+#define FAIL(code, ...)                                                                            \
+    do {                                                                                           \
+        fprintf(stderr, "[%s:%d] ", __FILE__, __LINE__);                                           \
+        fprintf(stderr, __VA_ARGS__);                                                              \
+        fputc('\n', stderr);                                                                       \
+        return (code);                                                                             \
+    } while (0)
 #include "semantic.h"
 #include "symtable.h"
 #define _POSIX_C_SOURCE 200809L
@@ -42,14 +49,17 @@ static int function_handling(Parser *self, AstPart function) {
         }
         element->tag = Symbol_Variable;
         element->Variable.mut = 0;
+        element->Variable.indent = function.Function.signature.indent + 1;
         element->Variable.name = strdup(source->name);
-        if (element->Variable.name == NULL) {
-            create_unknown_variable_data_type(source->data_type, &element->Variable.data_type);
+        if (element->Variable.name == NULL ||
+            create_unknown_variable_data_type(source->data_type, &element->Variable.data_type)) {
             free(element->Variable.name);
             free(element);
-            return INVALID_FUNCTION_ARGUMENTS;
+            return INTERNAL_ERROR;
         }
-        symtable_insert(self->symtable, element);
+        if (symtable_insert(self->symtable, element) != 0) {
+            return REDEFINED_SEMANTICS;
+        }
     }
 
     //  Function or main function are valid so enter function body
@@ -60,18 +70,49 @@ static int function_handling(Parser *self, AstPart function) {
         return result; // body returned specific error code
     }
     return 0; // no errors in the body and in the function itself
+} //-------------------------------------------------------------------------------------------------
+static const char *data_type_name(DataType t) {
+    switch (t) {
+    case DataType_Any:
+        return "Any";
+    case DataType_Int:
+        return "Int";
+    case DataType_String:
+        return "String";
+    case DataType_Double:
+        return "Double";
+    case DataType_Unit:
+        return "Unit";
+    }
+    return "<garbage>";
+} //-------------------------------------------------------------------------------------------------
+// Helper function: Double variable should accept Int value
+int compare_datatypes(DataType left_side_target, DataType right_side_value) {
+    if (left_side_target == right_side_value) {
+        return 0;
+    }
+    if ((left_side_target == DataType_Double) && (right_side_value == DataType_Int)) {
+        return 0;
+    }
+    return INCOMPATIBLE_TYPES;
 }
-
 // function that handles VariableDefinition in statements and returns results of comparison
 // between right and left side of the statement
 static int variable_definition_handling(Parser *self, StatementLeftSide *definition,
-                                        DataType rightside_datatype) {
+                                        DataType right_side_datatype) {
+    // type the new variable gets when storing to symbol table
+    DataType variable_datatype = right_side_datatype;
     // no data type was written in the definition: return <exp>, printf(..), m+1,var result = 1
     if (definition->VariableDefinition.data_type != NULL) {
         DataType left_side_datatype = *definition->VariableDefinition.data_type;
-        if (left_side_datatype != rightside_datatype) {
+        if (compare_datatypes(left_side_datatype, right_side_datatype) != 0) {
+            FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left_side_datatype),
+                 data_type_name(right_side_datatype));
             return INCOMPATIBLE_TYPES;
         }
+        // var beno: Double = 1 -> if i would store the variable with right_side_datatype datatype,
+        // I would downgrade Double to Int. Instead I store Double, which already exists
+        variable_datatype = left_side_datatype;
     }
     // now we look at the the variable name and conclude if it is in HT
     Symbol *lookup_element = symtable_get(self->symtable, definition->VariableDefinition.name);
@@ -91,12 +132,12 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
     }
     entry->tag = Symbol_Variable;
     entry->Variable.mut = definition->VariableDefinition.mutability;
-    entry->Variable.indent = definition->VariableDefinition.indent;
+    entry->Variable.indent = definition->VariableDefinition.indent + 1;
     entry->Variable.name =
         strdup(definition->VariableDefinition.name); // name is a copy, never a pointer to AST
     // if the variable does not have type yet, it inherits it from the right side
     if (entry->Variable.name == NULL ||
-        create_unknown_variable_data_type(&rightside_datatype, &entry->Variable.data_type) != 0) {
+        create_unknown_variable_data_type(&variable_datatype, &entry->Variable.data_type) != 0) {
         free(entry->Variable.name);
         free(entry);
         return INTERNAL_ERROR;
@@ -127,13 +168,12 @@ static DataType variable_type(Symbol *entry) {
 // function that handles VariableIdentifier in statements and returns results of comparison
 // between right and left side of the statement
 static int variable_identifier_handling(Parser *self, StatementLeftSide *identication,
-                                        DataType rightside_datatype) {
+                                        DataType right_side_datatype) {
     // now we look at the the variable name and conclude if it is in HT
     Symbol *entry = symtable_get(self->symtable, identication->Identifier.name);
     // if it is not in HT or is but has different tag then error
     if (entry == NULL || entry->tag != Symbol_Variable) {
-        fprintf(stderr, "Variable identifier ' %s ' not in HT\n",
-                identication->VariableDefinition.name);
+        fprintf(stderr, "Variable identifier ' %s ' not in HT\n", identication->Identifier.name);
         return UNDEFINED_SEMANTICS;
     }
     // var val handling
@@ -141,7 +181,11 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
     if (entry->Variable.mut != 1) {
         return WRITE_TO_IMMUTABLE;
     }
-    if (variable_type(entry) != rightside_datatype) {
+    // store data type of the left side to variable and let it check implicit conversion
+    DataType left_side_datatype = variable_type(entry);
+    if ((left_side_datatype != right_side_datatype) &&
+        (compare_datatypes(left_side_datatype, right_side_datatype) != 0)) {
+        FAIL(INCOMPATIBLE_TYPES, "right is %s ", data_type_name(right_side_datatype));
         return INCOMPATIBLE_TYPES;
     }
     return 0;
@@ -181,16 +225,30 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         }
         // TODO COMPARE FUNCTION FOR TYPE CONVERSION
         if (left != right) {
+            FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
+                 data_type_name(right));
+            fprintf(stderr, "type mismatch: left is %s, right is %s\n", data_type_name(left),
+                    data_type_name(right));
             return INCOMPATIBLE_TYPES;
         }
         // for every of these operations applies one rule
         switch (arithmetic->Operation.operation) {
         case Operation_Addition:
+            if ((left != DataType_Int) && (left != DataType_Double) && (left != DataType_String)) {
+                FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
+                     data_type_name(right));
+                return INCOMPATIBLE_TYPES;
+            }
+            *expression_datatype = left;
+
+            break;
         case Operation_Subtraction:
         case Operation_Multiplication:
         case Operation_Division:
             // only Int or Double data type can have these operations
             if ((left != DataType_Int) && (left != DataType_Double)) {
+                FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
+                     data_type_name(right));
                 return INCOMPATIBLE_TYPES;
             }
             *expression_datatype = left;
@@ -279,9 +337,9 @@ int analyze_ast(Parser *self, Ast *ast) {
             // 0
             result = function_handling(self, ast->parts[i]);
             if (result != 0) {
-                fprintf(stderr, "error in function - %i\n", result);
-
-                return result; // error in the body or directly in function definition/declaration
+                fprintf(stderr, "error in function  %s - %i \n",
+                        ast->parts[i].Function.signature.name, result);
+                return result;
             }
             break;
         case Import:
@@ -291,17 +349,14 @@ int analyze_ast(Parser *self, Ast *ast) {
                 return UNDEFINED_SEMANTICS;
             }
             break;
-
         case While:
             break;
         case Statement:
             result = statement_handling(self, ast->parts[i]);
             if (result != 0) {
-                fprintf(stderr, "error in function - %i\n", result);
                 return result;
             }
             break;
-
         case If:
             break;
         }
