@@ -1,6 +1,13 @@
+/**
+ * @file generator.c
+ * @author Lucie Kolářová <xkolarl00>
+ * @brief Implementace generátoru cílového kódu IFJcode26.
+ * Modul zpracovává abstraktní syntaktický strom (AST) a generuje 
+ * odpovídající instrukce pro cílový zásobníkový a tříadresný jazyk IFJcode26,
+ * včetně správy proměnných, volání funkcí, výrazů a řídicích struktur.
+ */
 #include "generator.h"
 #include <stdio.h>
-#include "hashtable.h"
 #include <string.h>
 
 //ramec, ve kterem jsou ulozene uzivatelske promenne
@@ -15,12 +22,22 @@ static void print_string_escape(const char *str);
 static int generate_ast_nodes(Ast *ast, int keep_last);
 static void declare_vars_ast(Ast *ast);
 
-//vyresetuje mnozinu jmen pred zpracovanim nove funkce
+/**
+ * @brief Vyresetuje množinu jmen již deklarovaných proměnných.
+ * Slouží k vymazání stavu před zpracováním nové uživatelské funkce,
+ * aby proměnné z předchozí funkce neovlivňovaly nově analyzovaný scope.
+ */
 static void reset_declared_vars(void) {
     declared_count = 0;
 }
 
-//vygeneruje if (vcetne else a else if retezu)
+/**
+ * @brief Vygeneruje cílový kód pro podmíněný příkaz (if-else-elseif řetěz).
+ * Vyhodnotí podmínku, zajistí skoky na základě pravdivosti a zpracuje
+ * tělo větve then a případné větve else či else-if.
+ * @param stmt Ukazatel na strukturu podmíněného příkazu v AST.
+ * @return 0 při úspěšném vygenerování, 99 při vnitřní chybě.
+ */
 static int generate_if(IfStatement *stmt) {
     static int if_counter = 0;
     int id = if_counter++;
