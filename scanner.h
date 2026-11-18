@@ -1,5 +1,5 @@
 /**
- * @file scnanner.h
+ * @file scanner.h
  * @author Veronika Černá  <xcernav00>
  * @brief Hlavičkový soubor pro program lexikálního analyzátoru jazyka IFJ26.
  */
@@ -67,6 +67,7 @@ typedef enum {
     T_DIVIDED,       ///< /
     T_PLUS,          ///< +
     T_MINUS,         ///< -
+    T_BANG,          ///< !
     T_LESS,          ///< <
     T_LESS_EQUAL,    ///< <=
     T_GREATER,       ///< >
@@ -74,6 +75,7 @@ typedef enum {
     T_EQUALS,        ///< =
     T_IS_EQUAL,      ///< ==
     T_IS_NOT_EQUAL,  ///< !=
+    T_ARROW,         ///< <-
 
     T_COMMA,     ///< ,
     T_SEMICOLON, ///< ;
@@ -125,7 +127,7 @@ tKeyword match_kw(const char *str);
 /**
  * @brief Ohlásí lexikální chybu,
  * vypíše zprávu na stderr, případně uvolní token.
- * @param Token tokenk uvolnění, nebo NULL.
+ * @param Token token uvolnění, nebo NULL.
  * @param line Číslo řádku kde chyba nastala
  */
 void lex_error(Token *token, int line);
