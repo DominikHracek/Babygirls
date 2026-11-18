@@ -156,6 +156,7 @@ static int parse_return_type(Parser *self, DataType *return_type) {
 int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     if (is_main) {
         Token def_token;
+        self->main_found += 1;
         if (expect_keyword(self, KW_def, &def_token) != 0) {
             return 1;
         }

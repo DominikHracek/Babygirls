@@ -14,6 +14,10 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
     if (read_data_type(self, &data_type) != 0) {
         return 1;
     }
+    if (data_type != NULL && *data_type == DataType_Any) {
+        free(data_type);
+        return 1;
+    }
 
     Token equal;
     if (expect_token(self, T_EQUALS, &equal) != 0) {
