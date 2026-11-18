@@ -29,6 +29,9 @@ static const char *data_type_name(DataType t) {
         return "Double";
     case DataType_Unit:
         return "Unit";
+        // REMOVE AFTERWARDS
+    case DataType_Boolean:
+        return "Boolean";
     }
     return "<garbage>";
 } //-------------------------------------------------------------------------------------------------
@@ -69,7 +72,9 @@ static int function_handling(Parser *self, AstPart function) {
     }
 
     // create scope
-    symtable_enter_scope(self->symtable);
+    if (symtable_enter_scope(self->symtable) != 0) {
+        return INTERNAL_ERROR;
+    }
     // for every parameter of the function create an element in symbol table and insert
     for (int i = 0; i < function.Function.signature.args.length; i++) {
         FunctionSignatureArgument *source = &function.Function.signature.args.items[i];
@@ -311,7 +316,7 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
             }
             *expression_datatype = left;
             break;
-            /*case Operation_Less:
+        case Operation_Less:
         case Operation_LessEqual:
         case Operation_Greater:
         case Operation_GreaterEqual:
@@ -321,13 +326,13 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
             if (left != DataType_Int && left != DataType_Double)
                 return INCOMPATIBLE_TYPES;
             // the operation itself is of boolean data type so i should return bool
-            *expression_datatype = DataType_Bool;
+            *expression_datatype = DataType_Boolean;
             break;
         case Operation_And:
         case Operation_Or:
-            if (left != DataType_Bool)
+            if (left != DataType_Boolean)
                 return INCOMPATIBLE_TYPES;
-            *expression_datatype = DataType_Bool;*/
+            *expression_datatype = DataType_Boolean;
         }
         break;
 
@@ -433,6 +438,87 @@ int statement_handling(Parser *self, AstPart statement) {
     }
     return 0;
 }
+// Function should hande while statements
+int while_handling(Parser *self, AstPart condition) {
+    // first check condition of while, specifically Operation and run expression_type check
+    DataType response;
+    int result = expression_type(self, &condition.While.condition->Arithmetic, &response);
+    if (result != 0) {
+        return result;
+    }
+    if (response != DataType_Boolean) {
+        FAIL(INCOMPATIBLE_TYPES, "while condition must be Boolean, got %s",
+             data_type_name(response));
+        return INCOMPATIBLE_TYPES;
+    }
+    // create scope
+    if (symtable_enter_scope(self->symtable) != 0) {
+        return INTERNAL_ERROR;
+    }
+    // ten check while body
+    result = analyze_ast(self, &condition.While.body);
+
+    symtable_leave_scope(self->symtable);
+    return result;
+}
+
+int if_handling(Parser *self, AstPart condition) {
+    DataType response;
+    // check condition of if statement - run expression_type
+    int result_if = expression_type(self, &condition.If.condition->Arithmetic, &response);
+    if (result_if != 0) {
+        return result_if;
+    }
+    if (response != DataType_Boolean) {
+        FAIL(INCOMPATIBLE_TYPES, "If condition must be Boolean, got %s", data_type_name(response));
+        return INCOMPATIBLE_TYPES;
+    }
+    if (symtable_enter_scope(self->symtable) != 0) {
+        return INTERNAL_ERROR;
+    }
+    // enter If body
+    int result = analyze_ast(self, &condition.If.body);
+    // else if the same as if so i just need to call if_handling again
+    if (result != 0) {
+        symtable_leave_scope(self->symtable);
+        return result;
+    }
+    // handle else and else if
+    if (condition.If.else_statement != NULL) {
+        Else *else_statement = condition.If.else_statement;
+        // Else if
+        if (else_statement->tag == Else_ElseIf) {
+            AstPart else_if_part;
+            // assign Ifstatement  to pass valid if handling
+            else_if_part.tag = If;
+            else_if_part.If = *else_statement->ElseIf;
+            // recursive call for elsif branch
+            int else_result = if_handling(self, else_if_part);
+            if (else_result != 0) {
+                symtable_leave_scope(self->symtable);
+                return else_result;
+            }
+        } else {
+            // check scope validity
+            if (symtable_enter_scope(self->symtable) != 0) {
+                symtable_leave_scope(self->symtable);
+                return INTERNAL_ERROR;
+            }
+            // this is different than before, I have to manually set analysis of else body
+
+            int else_result = analyze_ast(self, &else_statement->Else.body);
+            symtable_leave_scope(self->symtable);
+            if (else_result != 0) {
+                symtable_leave_scope(self->symtable);
+                return else_result;
+            }
+        }
+    }
+
+    symtable_leave_scope(self->symtable);
+    return result;
+}
+
 // Function which geos over vector of parsed elements and determines their tag
 int analyze_ast(Parser *self, Ast *ast) {
     int result = 0;
@@ -460,8 +546,7 @@ int analyze_ast(Parser *self, Ast *ast) {
                 return SYNTACTIC_ANALYSIS_ERROR;
             }
             break;
-        case While:
-            break;
+
         case Statement:
             result = statement_handling(self, ast->parts[i]);
             if (result != 0) {
@@ -490,7 +575,17 @@ int analyze_ast(Parser *self, Ast *ast) {
             }
 
             break;
+        case While:
+            result = while_handling(self, ast->parts[i]);
+            if (result != 0) {
+                return result;
+            }
+            break;
         case If:
+            result = if_handling(self, ast->parts[i]);
+            if (result != 0) {
+                return result;
+            }
             break;
         }
     }
