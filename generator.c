@@ -596,24 +596,18 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                     }
                     printf("DEFVAR " VAR_FRAME "@%s\n", param_name);
                     printf("MOVE " VAR_FRAME "@%s " VAR_FRAME "@%%arg_%d\n", param_name, p);
-                    if (part.Function.signature.args.items[p].data_type != NULL &&
-                    *part.Function.signature.args.items[p].data_type == DataType_Double) {
-                    printf("PUSHS " VAR_FRAME "@%s\n", param_name);
-                    emit_coerce_to_double();
-                    printf("POPS " VAR_FRAME "@%s\n", param_name);
-                }
+                    if (part.Function.signature.args.items[p].data_type != NULL && *part.Function.signature.args.items[p].data_type == DataType_Double) {
+                        printf("PUSHS " VAR_FRAME "@%s\n", param_name);
+                        emit_coerce_to_double();
+                        printf("POPS " VAR_FRAME "@%s\n", param_name);
+                    }
                 }
                 declare_vars_ast(&part.Function.body); //zalozeni vsech lokalnich promennych predem
+                current_return_type = part.Function.signature.return_type;
                 //vygenerovani samotneho tela funkce (s parametrem 1 = nech posledni hodnotu na zasobniku)
                 if (generate_ast_nodes(&part.Function.body, 1) != 0)
                     return 99;
-                if (part.Function.signature.return_type == DataType_Unit) { //TODO bez navratoveho typu
-                    printf("POPS GF@%%tmp_discard\n");
-                    printf("PUSHS nil@nil\n");
-                } else if (part.Function.signature.return_type == DataType_Double) {
-                    //kdyz funkce vracela cislo a ma to byt double, konverze
-                    emit_coerce_to_double();
-                }
+                emit_fix_return_value();
                 
                 //uklizeni ramce, navrat odkud zavolal call
                 printf("POPFRAME\n");
