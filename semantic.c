@@ -41,15 +41,24 @@ static struct {
     int body_indicator;
     DataType current_function_datatype;
 } current_function;
-// from parser call a function for counting @main and evaluate it
-/*int semantic_parse(Parser *self) {
-    if (self->main_found != 1) {
-        fprintf(stderr, "No/many main found\n");
-        return UNDEFINED_SEMANTICS;
+// for main count global variable so it won't get overwritten
+int main_count = 0;
+// Helper function: Double variable should accept Int value
+int compare_datatypes(DataType left_side_target, DataType right_side_value) {
+    // for print, toStr ...
+    if (left_side_target == DataType_Any) {
+        return 0;
     }
-    return 0;
-}*/
-
+    // actuall comparison
+    if (left_side_target == right_side_value) {
+        return 0;
+    }
+    // conversion
+    if ((left_side_target == DataType_Double) && (right_side_value == DataType_Int)) {
+        return 0;
+    }
+    return INCOMPATIBLE_TYPES;
+}
 static int function_handling(Parser *self, AstPart function) {
     // Go over signature and check if it's main
     if ((function.Function.signature.is_main == 1) &&
@@ -58,6 +67,7 @@ static int function_handling(Parser *self, AstPart function) {
         fprintf(stderr, "Main function or funciton declaration error\n");
         return INVALID_FUNCTION_ARGUMENTS;
     }
+
     // create scope
     symtable_enter_scope(self->symtable);
     // for every parameter of the function create an element in symbol table and insert
@@ -86,7 +96,6 @@ static int function_handling(Parser *self, AstPart function) {
     // store current function datatype and set body_indicator to 1 since I enter a function body
     current_function.body_indicator = 1;
     current_function.current_function_datatype = function.Function.signature.return_type;
-    //   Function or main function are valid so enter function body
     //   Go over funciton body and analyze each tag
     int result = analyze_ast(self, &function.Function.body);
     // decremenet after leaving function body
@@ -95,26 +104,58 @@ static int function_handling(Parser *self, AstPart function) {
     if (result != 0) {
         return result; // body returned specific error code
     }
+    // this should store lenght of function body as well as it's last item
+    int body_lenght = function.Function.body.length;
+    DataType return_type_last_item = DataType_Unit;
+    DataType declared_return_type = function.Function.signature.return_type;
+    // does the function declare Unit?
+    int already_checked = (declared_return_type == DataType_Unit);
+
+    if (body_lenght > 0) {
+        AstPart *ls = &function.Function.body.parts[body_lenght - 1];
+        switch (ls->tag) {
+            // just 'a' or '1'/'3.14' on a line
+        case Arithmetic:
+            int value = expression_type(self, &ls->Arithmetic, &return_type_last_item);
+            if (value != 0) {
+                return value;
+            }
+            break;
+        case Return:
+            // nothing to check, it was done by Return case in analyze_ast
+            already_checked = 1;
+            break;
+        case Statement:
+            if (ls->Statement.left_side == NULL) {
+                // calling function that checks the expression on the right side of the statement
+                int value =
+                    expression_type(self, &ls->Statement.right_side, &return_type_last_item);
+                if (value != 0) {
+                    return value;
+                }
+            }
+            break;
+        case If:
+            // skipping for now since it's not implemented yet
+            already_checked = 1;
+            break;
+        case While: // Unit
+            break;
+        }
+    }
+    if ((compare_datatypes(declared_return_type, return_type_last_item) != 0) &&
+        (already_checked != 1)) {
+        FAIL(INCOMPATIBLE_TYPES, "function %s returns %s, but its body ends with %s",
+             function.Function.signature.name, data_type_name(declared_return_type),
+             data_type_name(return_type_last_item));
+
+        return INCOMPATIBLE_TYPES;
+    }
     symtable_leave_scope(self->symtable);
 
     return 0; // no errors in the body or in the function itself
 }
-// Helper function: Double variable should accept Int value
-int compare_datatypes(DataType left_side_target, DataType right_side_value) {
-    // for print, toStr ...
-    if (left_side_target == DataType_Any) {
-        return 0;
-    }
-    // actuall comparison
-    if (left_side_target == right_side_value) {
-        return 0;
-    }
-    // conversion
-    if ((left_side_target == DataType_Double) && (right_side_value == DataType_Int)) {
-        return 0;
-    }
-    return INCOMPATIBLE_TYPES;
-}
+
 // function that handles VariableDefinition in statements and returns results of comparison
 // between right and left side of the statement
 static int variable_definition_handling(Parser *self, StatementLeftSide *definition,
@@ -129,8 +170,9 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
                  data_type_name(right_side_datatype));
             return INCOMPATIBLE_TYPES;
         }
-        // var beno: Double = 1 -> if i would store the variable with right_side_datatype datatype,
-        // I would downgrade Double to Int. Instead I store Double, which already exists
+        // var beno: Double = 1 -> if i would store the variable with right_side_datatype
+        // datatype, I would downgrade Double to Int. Instead I store Double, which already
+        // exists
         variable_datatype = left_side_datatype;
     }
     // now we look at the the variable name and conclude if it is in HT
@@ -208,8 +250,8 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
 }
 
 // this function goes through the right side of the statement
-// it returns 0 if all went well or error code values. It also indireclty returns modified pointer
-// with value of right side expression datatype
+// it returns 0 if all went well or error code values. It also indireclty returns modified
+// pointer with value of right side expression datatype
 int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expression_datatype) {
     int result = 0;
     switch (arithmetic->tag) {
@@ -228,7 +270,8 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
     case ArithmeticPart_Operation:
         // i have to run operation recursion and get data type on the right side and then on the
         // left side of the expression
-        // then i compare them together, see if the type is compatible and return type of expression
+        // then i compare them together, see if the type is compatible and return type of
+        // expression
         DataType left, right;
         // I call the funciton one more time to go over operation left side
         result = expression_type(self, arithmetic->Operation.right_side, &right);
@@ -313,8 +356,8 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         if (signature_argument_count != fun_call_argument_count) {
             return INVALID_FUNCTION_ARGUMENTS;
         }
-        // go over arguments of the function and check if their type matches the type of function it
-        // is callin'
+        // go over arguments of the function and check if their type matches the type of
+        // function it is callin'
         for (int i = 0; i < fun_call_argument_count; i++) {
             // function call argument data type to store
             DataType argument_data_type;
@@ -396,20 +439,25 @@ int analyze_ast(Parser *self, Ast *ast) {
     for (int i = 0; i < ast->length; i++) {
         switch (ast->parts[i].tag) {
         case Function:
-            // if the function returns non-zero value the condition will pass and it will return
-            // 0
+            // if function returns non-zero value the condition will pass and it will return 0
+
             result = function_handling(self, ast->parts[i]);
             if (result != 0) {
                 fprintf(stderr, "error in function  %s - %i \n",
                         ast->parts[i].Function.signature.name, result);
                 return result;
             }
+            if (ast->parts[i].Function.signature.is_main == 1) {
+                if (main_count >= 1) {
+                    return REDEFINED_SEMANTICS;
+                }
+                main_count++;
+            }
             break;
         case Import:
             // strcmp returns 0 if both strings are the same
             if (strcmp(ast->parts[i].Import.name, "ifj26.*") != 0) {
-                fprintf(stderr, "error - wrong import\n");
-                return UNDEFINED_SEMANTICS;
+                return SYNTACTIC_ANALYSIS_ERROR;
             }
             break;
         case While:
@@ -421,8 +469,7 @@ int analyze_ast(Parser *self, Ast *ast) {
             }
             break;
         case Return:
-            // I want to be inside the body when I am here since this checks return datatype
-            // conditions
+            // I want to be in body when I am here since this checks return datatype conditions
             if (current_function.body_indicator != 1) {
                 return OTHER_SEMANTIC_ERROR;
             }
@@ -447,5 +494,6 @@ int analyze_ast(Parser *self, Ast *ast) {
             break;
         }
     }
+
     return 0; // if it all works out
 }

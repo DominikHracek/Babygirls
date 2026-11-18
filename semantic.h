@@ -4,7 +4,7 @@
 #include "hashtable.h"
 #include "parser.h"
 #include "symtable.h"
-
+extern int main_count;
 int semantic_parse(Parser *self);
 static int function_handling(Parser *self, AstPart function);
 static int variable_definition_handling(Parser *self, StatementLeftSide *definition,
