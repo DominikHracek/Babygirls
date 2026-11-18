@@ -51,7 +51,8 @@ typedef enum {
     STATE_AMPERSAND, ///< přečteno &
     STATE_AND,
     STATE_PIPE, ///< přečteno |
-    STATE_OR
+    STATE_OR,
+    STATE_ARROW
 
 } state;
 
@@ -581,11 +582,14 @@ static int first_next_token(Token *token) {
         case STATE_LESS:
             if (c == '=') {
                 current_state = STATE_LESS_EQUAL;
+            } else if(c == '-'){
+                current_state = STATE_ARROW;
             } else {
                 return_char(c);
                 token->type = T_LESS;
                 return 0;
             }
+        
             break;
 
         case STATE_GREATER:
@@ -612,12 +616,10 @@ static int first_next_token(Token *token) {
         case STATE_BANG:
             if (c == '=') {
                 current_state = STATE_IS_NOT_EQUAL;
-            }
-            // token->type = T_BANG;
-            // return 0;
-            else {
-                lex_error(token, line_cnt); // !!!! ROZŠÍŘENÍ BOOLTHEN
-                return 1;
+            } else {
+                return_char(c);
+                token->type=T_BANG;
+                return 0;
             }
             break;
 
@@ -798,6 +800,13 @@ static int first_next_token(Token *token) {
             return_char(c);
             add_char(token, '|');
             token->type = T_OR;
+            return 0;
+            break;
+
+        case STATE_ARROW:
+            return_char(c);
+            add_char(token,'-');
+            token->type = T_ARROW;
             return 0;
             break;
         }
