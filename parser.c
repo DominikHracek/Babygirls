@@ -1,6 +1,12 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+/**
+ * @file parser.c
+ * @brief Core of the parser: the main loop and the helper functions.
+ */
+
+#include "errors.h"
 #include "parser.h"
 #include "scanner.h"
 #include "symtable.h"
@@ -8,9 +14,10 @@
 #include <string.h>
 
 int init_parser(Parser *self) {
+    int status;
     AstPart *ast_part = malloc(sizeof(AstPart) * 8);
     if (ast_part == NULL) {
-        return 1;
+        return INTERNAL_ERROR;
     }
     self->ast.length = 0;
     self->ast.capacity = 8;
@@ -18,9 +25,10 @@ int init_parser(Parser *self) {
     self->has_peeked = 0;
     self->indent = 0;
     self->main_found = 0;
-    if (symtable_new(&self->symtable) != 0) {
+    status = symtable_new(&self->symtable);
+    if (status != 0) {
         free(ast_part);
-        return 1;
+        return status;
     }
     return 0;
 }
@@ -34,16 +42,21 @@ void free_parser(Parser *self) {
 }
 
 int ast_push(Parser *self, AstPart astpart) {
+    // Check if we have enough room for pushing
     if (self->ast.length >= self->ast.capacity) {
+        // If not, extend the capacity by reallocing with twice the size
         int new_capacity = self->ast.capacity * 2;
         AstPart *new_parser =
             realloc(self->ast.parts, new_capacity * sizeof(AstPart));
         if (new_parser == NULL) {
-            return 1;
+            return INTERNAL_ERROR;
         }
+        // Then update the pointer to the parts to point to the new reallocated
+        // memory
         self->ast.parts = new_parser;
         self->ast.capacity = new_capacity;
     }
+    // Add the new astpart at the end of the ast
     self->ast.parts[self->ast.length] = astpart;
     self->ast.length += 1;
     return 0;
@@ -55,7 +68,7 @@ int ast_vec_push(Ast *ast, AstPart ast_part) {
         AstPart *new_parts =
             realloc(ast->parts, new_capacity * sizeof(AstPart));
         if (new_parts == NULL) {
-            return 1;
+            return INTERNAL_ERROR;
         }
         ast->parts = new_parts;
         ast->capacity = new_capacity;
@@ -72,7 +85,7 @@ int next_token(Parser *self, Token *token) {
         return self->peeked_status;
     }
     if (get_next_token(token) != 0) {
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
     return 0;
 }
@@ -96,7 +109,7 @@ int operation_compare(Operation operation, Operation other) {
         case Operation_Or:
             return 0;
         default:
-            return 1;
+            return SYNTACTIC_ANALYSIS_ERROR;
         }
     case Operation_And:
         switch (other) {
@@ -105,7 +118,7 @@ int operation_compare(Operation operation, Operation other) {
         case Operation_And:
             return 0;
         default:
-            return 1;
+            return SYNTACTIC_ANALYSIS_ERROR;
         }
     case Operation_Equal:
     case Operation_NotEqual:
@@ -117,7 +130,7 @@ int operation_compare(Operation operation, Operation other) {
         case Operation_NotEqual:
             return 0;
         default:
-            return 1;
+            return SYNTACTIC_ANALYSIS_ERROR;
         }
     case Operation_Less:
     case Operation_LessEqual:
@@ -135,19 +148,19 @@ int operation_compare(Operation operation, Operation other) {
         case Operation_Greater:
             return 0;
         default:
-            return 1;
+            return SYNTACTIC_ANALYSIS_ERROR;
         }
     case Operation_Addition:
     case Operation_Subtraction:
         switch (other) {
         case Operation_Multiplication:
         case Operation_Division:
-            return -1;
+            return SYNTACTIC_ANALYSIS_ERROR;
         case Operation_Addition:
         case Operation_Subtraction:
             return 0;
         default:
-            return 1;
+            return -1;
         }
     case Operation_Multiplication:
     case Operation_Division:
@@ -156,7 +169,7 @@ int operation_compare(Operation operation, Operation other) {
         case Operation_Division:
             return 0;
         default:
-            return 1;
+            return -1;
         }
     }
     return 0;
@@ -201,7 +214,7 @@ int operation_from_token(const Token *token, Operation *operation) {
         *operation = Operation_And;
         return 0;
     default:
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
 }
 
@@ -230,8 +243,12 @@ short precedence_from_operation(Operation operation) {
 }
 
 int data_type_from_token(const Token *token, DataType *data_type) {
+    if (token->type == T_IDENTIFIER && strcmp(token->value, "Any") == 0) {
+        *data_type = DataType_Any;
+        return 0;
+    }
     if (token->type != T_KEY_WORD) {
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
     switch (token->keyword) {
     case KW_Unit:
@@ -246,8 +263,11 @@ int data_type_from_token(const Token *token, DataType *data_type) {
     case KW_String:
         *data_type = DataType_String;
         return 0;
+    case KW_Boolean:
+        *data_type = DataType_Boolean;
+        return 0;
     default:
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
 }
 
@@ -258,7 +278,7 @@ int function_signature_arguments_push(FunctionSignatureArguments *self,
         FunctionSignatureArgument *new_items = realloc(
             self->items, new_capacity * sizeof(FunctionSignatureArgument));
         if (new_items == NULL) {
-            return 1;
+            return INTERNAL_ERROR;
         }
         self->items = new_items;
         self->capacity = new_capacity;
@@ -275,7 +295,7 @@ int function_call_arguments_push(FunctionCallArguments *self,
         FunctionCallArgument *new_items =
             realloc(self->items, new_capacity * sizeof(FunctionCallArgument));
         if (new_items == NULL) {
-            return 1;
+            return INTERNAL_ERROR;
         }
         self->items = new_items;
         self->capacity = new_capacity;
@@ -356,6 +376,7 @@ void free_arithmetic_part(ArithmeticPart *arithmetic_part) {
         break;
     case ArithmeticPart_Int:
     case ArithmeticPart_Double:
+    case ArithmeticPart_Boolean:
     case ArithmeticPart_Unit:
         break;
     case ArithmeticPart_String:
@@ -385,7 +406,7 @@ int create_unknown_variable_data_type(DataType *data_type,
     }
     *variable_data_type = malloc(sizeof(VariableDataType));
     if (*variable_data_type == NULL) {
-        return 1;
+        return INTERNAL_ERROR;
     }
     (*variable_data_type)->tag = Unknown;
     (*variable_data_type)->Unknown = *data_type;
@@ -431,13 +452,15 @@ void free_statement_left_side(StatementLeftSide *left_side) {
     free(left_side);
 }
 
+// TODO: why is memcpy not used? And dont just remove this comment, but explain
+// why
 int copy_function_signature_argument(FunctionSignatureArgument *argument,
                                      FunctionSignatureArgument *copy) {
     copy->name = NULL;
     if (argument->name != NULL) {
         copy->name = strdup(argument->name);
         if (copy->name == NULL) {
-            return 1;
+            return INTERNAL_ERROR;
         }
     }
     copy->data_type = NULL;
@@ -445,13 +468,14 @@ int copy_function_signature_argument(FunctionSignatureArgument *argument,
         copy->data_type = malloc(sizeof(DataType));
         if (copy->data_type == NULL) {
             free(copy->name);
-            return 1;
+            return INTERNAL_ERROR;
         }
         *copy->data_type = *argument->data_type;
     }
     return 0;
 }
 
+// TODO: the same as above
 int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
                                       FunctionSignatureArguments *copy) {
     copy->items = NULL;
@@ -462,13 +486,13 @@ int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
         if (copy_function_signature_argument(&arguments->items[i], &argument) !=
             0) {
             free_function_signature_arguments(copy);
-            return 1;
+            return INTERNAL_ERROR;
         }
         if (function_signature_arguments_push(copy, argument) != 0) {
             free(argument.name);
             free(argument.data_type);
             free_function_signature_arguments(copy);
-            return 1;
+            return INTERNAL_ERROR;
         }
     }
     return 0;
@@ -481,22 +505,22 @@ void free_function_signature(FunctionSignature *signature) {
 
 int expect_token(Parser *self, tType type, Token *token) {
     if (next_token(self, token) != 0) {
-        return 1;
+        return LEXICAL_ANALYSIS_ERROR;
     }
     if (token->type != type) {
         free_token(token);
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
     return 0;
 }
 
 int expect_keyword(Parser *self, tKeyword keyword, Token *token) {
     if (next_token(self, token) != 0) {
-        return 1;
+        return LEXICAL_ANALYSIS_ERROR;
     }
     if (token->type != T_KEY_WORD || token->keyword != keyword) {
         free_token(token);
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
     return 0;
 }
@@ -513,17 +537,17 @@ int read_data_type(Parser *self, DataType **data_type) {
 
     Token type_token;
     if (next_token(self, &type_token) != 0) {
-        return 1;
+        return LEXICAL_ANALYSIS_ERROR;
     }
     DataType declared_type;
     int type_status = data_type_from_token(&type_token, &declared_type);
     free_token(&type_token);
     if (type_status != 0) {
-        return 1;
+        return type_status;
     }
     *data_type = malloc(sizeof(DataType));
     if (*data_type == NULL) {
-        return 1;
+        return INTERNAL_ERROR;
     }
     **data_type = declared_type;
     return 0;
@@ -531,6 +555,7 @@ int read_data_type(Parser *self, DataType **data_type) {
 
 int data_type_with_value_from_token(Parser *self, const Token *token,
                                     DataTypeWithValue *data_type) {
+    int status;
     switch (token->type) {
     case T_DOUBLE:
         data_type->tag = DataTypeWithValue_Double;
@@ -544,34 +569,56 @@ int data_type_with_value_from_token(Parser *self, const Token *token,
         data_type->tag = DataTypeWithValue_String;
         data_type->String.value = strdup(token->value);
         if (data_type->String.value == NULL) {
-            return 1;
+            return INTERNAL_ERROR;
         }
         return 0;
+    case T_IDENTIFIER:
+        if (strcmp(token->value, "true") == 0) {
+            data_type->tag = DataTypeWithValue_Boolean;
+            data_type->Boolean.value = 1;
+            return 0;
+        }
+        if (strcmp(token->value, "false") == 0) {
+            data_type->tag = DataTypeWithValue_Boolean;
+            data_type->Boolean.value = 0;
+            return 0;
+        }
+        return SYNTACTIC_ANALYSIS_ERROR;
     case T_LEFT_PAREN: {
         Token close_paren;
-        if (expect_token(self, T_RIGHT_PAREN, &close_paren) != 0) {
-            return 1;
+        status = expect_token(self, T_RIGHT_PAREN, &close_paren);
+        if (status != 0) {
+            return status;
         }
         free_token(&close_paren);
         data_type->tag = DataTypeWithValue_Unit;
         return 0;
     }
     default:
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
 }
 
-int arithmetic_part_from_token(Parser *self, Token *token,
-                               ArithmeticPart *arithmetic_part) {
+int arithmetic_part_from_token(Token *token, ArithmeticPart *arithmetic_part) {
     switch (token->type) {
     case T_DOUBLE:
         arithmetic_part->tag = ArithmeticPart_Double;
         arithmetic_part->Double.value = strtof(token->value, NULL);
         return 0;
     case T_IDENTIFIER: {
+        if (strcmp(token->value, "true") == 0) {
+            arithmetic_part->tag = ArithmeticPart_Boolean;
+            arithmetic_part->Boolean.value = 1;
+            return 0;
+        }
+        if (strcmp(token->value, "false") == 0) {
+            arithmetic_part->tag = ArithmeticPart_Boolean;
+            arithmetic_part->Boolean.value = 0;
+            return 0;
+        }
         char *name = strdup(token->value);
         if (name == NULL) {
-            return 1;
+            return INTERNAL_ERROR;
         }
         arithmetic_part->tag = ArithmeticPart_Identifier;
         arithmetic_part->Identifier.name = name;
@@ -581,15 +628,31 @@ int arithmetic_part_from_token(Parser *self, Token *token,
         arithmetic_part->tag = ArithmeticPart_Int;
         arithmetic_part->Int.value = (int)strtol(token->value, NULL, 10);
         return 0;
+    case T_STRING:
+        arithmetic_part->tag = ArithmeticPart_String;
+        arithmetic_part->String.value = strdup(token->value);
+        if (arithmetic_part->String.value == NULL) {
+            return INTERNAL_ERROR;
+        }
+        return 0;
     default:
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
 }
 
+/**
+ * @brief Consumes the next token if it is the end of a line.
+ *
+ * The end of a line is optional, e.g. the last line of the file may not have
+ * one.
+ *
+ * @param self The parser
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR on a lexical error
+ */
 static int expect_line_end(Parser *self) {
     Token *peeked;
     if (peek_token(self, &peeked) != 0) {
-        return 1;
+        return LEXICAL_ANALYSIS_ERROR;
     }
     if (peeked->type == T_LF) {
         Token end_of_statement;
@@ -600,23 +663,26 @@ static int expect_line_end(Parser *self) {
 }
 
 int parse(Parser *self) {
+    int status;
     AstPart import;
-    if (parse_import(self, &import) != 0) {
-        return 1;
+    status = parse_import(self, &import);
+    if (status != 0) {
+        return status;
     }
     if (ast_push(self, import) != 0) {
         free_ast_part(&import);
-        return 1;
+        return INTERNAL_ERROR;
     }
 
-    if (expect_line_end(self) != 0) {
-        return 1;
+    status = expect_line_end(self);
+    if (status != 0) {
+        return status;
     }
     self->indent = 0;
     while (1) {
         Token def;
         if (next_token(self, &def) != 0) {
-            return 1;
+            return LEXICAL_ANALYSIS_ERROR;
         }
         if (def.type == T_EOF) {
             free_token(&def);
@@ -625,33 +691,36 @@ int parse(Parser *self) {
         int is_main = def.type == T_AT;
         if (!is_main && (def.type != T_KEY_WORD || def.keyword != KW_def)) {
             free_token(&def);
-            return 1;
+            return SYNTACTIC_ANALYSIS_ERROR;
         }
         free_token(&def);
 
         if (is_main) {
             Token main_identifier;
-            if (expect_token(self, T_IDENTIFIER, &main_identifier) != 0) {
-                return 1;
+            status = expect_token(self, T_IDENTIFIER, &main_identifier);
+            if (status != 0) {
+                return status;
             }
             int is_main_name = strcmp(main_identifier.value, "main") == 0;
             free_token(&main_identifier);
             if (!is_main_name) {
-                return 1;
+                return SYNTACTIC_ANALYSIS_ERROR;
             }
         }
 
         AstPart function;
-        if (parse_function(self, is_main, &function) != 0) {
-            return 1;
+        status = parse_function(self, is_main, &function);
+        if (status != 0) {
+            return status;
         }
         if (ast_push(self, function) != 0) {
             free_ast_part(&function);
-            return 1;
+            return INTERNAL_ERROR;
         }
 
-        if (expect_line_end(self) != 0) {
-            return 1;
+        status = expect_line_end(self);
+        if (status != 0) {
+            return status;
         }
         self->indent = 0;
     }
@@ -659,39 +728,43 @@ int parse(Parser *self) {
 }
 
 int parse_import(Parser *self, AstPart *ast_part) {
+    int status;
     Token import_token;
-    if (expect_keyword(self, KW_import, &import_token) != 0) {
-        return 1;
+    status = expect_keyword(self, KW_import, &import_token);
+    if (status != 0) {
+        return status;
     }
     free_token(&import_token);
 
     Token identifier;
-    if (expect_token(self, T_IDENTIFIER, &identifier) != 0) {
-        return 1;
+    status = expect_token(self, T_IDENTIFIER, &identifier);
+    if (status != 0) {
+        return status;
     }
     char *name = strdup(identifier.value);
     free_token(&identifier);
     if (name == NULL) {
-        return 1;
+        return INTERNAL_ERROR;
     }
 
     Token next;
     if (next_token(self, &next) != 0) {
         free(name);
-        return 1;
+        return LEXICAL_ANALYSIS_ERROR;
     }
     if (next.type == T_DOT) {
         free_token(&next);
         Token asterisk;
-        if (expect_token(self, T_MULTIPLY, &asterisk) != 0) {
+        status = expect_token(self, T_MULTIPLY, &asterisk);
+        if (status != 0) {
             free(name);
-            return 1;
+            return status;
         }
         free_token(&asterisk);
         char *glob_name = realloc(name, strlen(name) + 3);
         if (glob_name == NULL) {
             free(name);
-            return 1;
+            return INTERNAL_ERROR;
         }
         strcat(glob_name, ".*");
         name = glob_name;
@@ -700,7 +773,7 @@ int parse_import(Parser *self, AstPart *ast_part) {
     } else {
         free_token(&next);
         free(name);
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
 
     ast_part->tag = Import;

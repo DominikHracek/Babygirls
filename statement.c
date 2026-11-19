@@ -1,62 +1,92 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+/**
+ * @file statement.c
+ * @brief Parser of statements.
+ */
+
+#include "errors.h"
 #include "parser.h"
 #include "scanner.h"
 #include <stdlib.h>
 #include <string.h>
 
+/**
+ * @brief Checks whether a token is the end of a line.
+ *
+ * @param token The token to check
+ * @return Non-zero if the token is the end of a line
+ */
 static int is_line_end(Token *token) { return token->type == T_LF; }
 
+/**
+ * @brief Parses the left side of a variable definition.
+ *
+ * That is the optional explicit data type, which cannot be `Any`, and the
+ * assignment sign `=`.
+ *
+ * @param self The parser
+ * @param mutability Non-zero for `var`, zero for `val`
+ * @param name Name of the variable, which is copied
+ * @param left_side The parsed left side, owned by the caller on success
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
+ */
 static int parse_left_side_statement(Parser *self, int mutability, char *name,
                                      StatementLeftSide **left_side) {
+    int status;
     DataType *data_type;
-    if (read_data_type(self, &data_type) != 0) {
-        return 1;
+    status = read_data_type(self, &data_type);
+    if (status != 0) {
+        return status;
+    }
+    if (data_type != NULL && *data_type == DataType_Any) {
+        free(data_type);
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
 
     Token equal;
-    if (expect_token(self, T_EQUALS, &equal) != 0) {
+    status = expect_token(self, T_EQUALS, &equal);
+    if (status != 0) {
         free(data_type);
-        return 1;
+        return status;
     }
     free_token(&equal);
 
     *left_side = malloc(sizeof(StatementLeftSide));
     if (*left_side == NULL) {
         free(data_type);
-        return 1;
+        return INTERNAL_ERROR;
     }
     (*left_side)->tag = StatementLeftSide_VariableDefinition;
     (*left_side)->VariableDefinition.name = strdup(name);
     if ((*left_side)->VariableDefinition.name == NULL) {
         free(*left_side);
         free(data_type);
-        return 1;
+        return INTERNAL_ERROR;
     }
     (*left_side)->VariableDefinition.data_type = data_type;
     (*left_side)->VariableDefinition.mutability = mutability;
     return 0;
 }
 
-// TODO: actually implement this
-// NOTE: can we just return an `AstPart`? Because Int(int) is already in AstPart
-// so the ArithmeticPart can just become yet another variant of the `ArtPart`
-// enum
 int parse_statement(Parser *self, StatementBeginning statement_beginning,
                     AstPart *ast_part) {
+    int status;
     StatementLeftSide *left_side;
     if (statement_beginning.tag == StatementBeginning_Mutability) {
         Token name_token;
-        if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
-            return 1;
+        status = expect_token(self, T_IDENTIFIER, &name_token);
+        if (status != 0) {
+            return status;
         }
-        int status = parse_left_side_statement(
-            self, statement_beginning.Mutability.mutable, name_token.value,
-            &left_side);
+        status =
+            parse_left_side_statement(self, statement_beginning.Mutability.mut,
+                                      name_token.value, &left_side);
         free_token(&name_token);
         if (status != 0) {
-            return 1;
+            return status;
         }
     } else {
         char *name = statement_beginning.Identifier.name;
@@ -65,7 +95,7 @@ int parse_statement(Parser *self, StatementBeginning statement_beginning,
         if (peek_status == 0 && peeked->type == T_EOF) {
             char *identifier_name = strdup(name);
             if (identifier_name == NULL) {
-                return 1;
+                return INTERNAL_ERROR;
             }
             ast_part->tag = Statement;
             ast_part->Statement.left_side = NULL;
@@ -79,19 +109,20 @@ int parse_statement(Parser *self, StatementBeginning statement_beginning,
             free_token(&equal_sign);
             left_side = malloc(sizeof(StatementLeftSide));
             if (left_side == NULL) {
-                return 1;
+                return INTERNAL_ERROR;
             }
             left_side->tag = StatementLeftSide_Identifier;
             left_side->Identifier.name = strdup(name);
             if (left_side->Identifier.name == NULL) {
                 free(left_side);
-                return 1;
+                return INTERNAL_ERROR;
             }
         } else {
             ArithmeticPart right_side;
-            if (parse_arithmetics(self, name, OPEN_PAREN_PRECEDENCE,
-                                  is_line_end, &right_side) != 0) {
-                return 1;
+            status = parse_arithmetics(self, name, OPEN_PAREN_PRECEDENCE,
+                                       is_line_end, &right_side);
+            if (status != 0) {
+                return status;
             }
             ast_part->tag = Statement;
             ast_part->Statement.left_side = NULL;
@@ -101,10 +132,11 @@ int parse_statement(Parser *self, StatementBeginning statement_beginning,
     }
 
     ArithmeticPart right_side;
-    if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_line_end,
-                          &right_side) != 0) {
+    status = parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_line_end,
+                               &right_side);
+    if (status != 0) {
         free_statement_left_side(left_side);
-        return 1;
+        return status;
     }
 
     ast_part->tag = Statement;

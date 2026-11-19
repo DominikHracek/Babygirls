@@ -97,6 +97,11 @@ static void inner_str(FILE *out, const void *value, int indent) {
     debug_str(out, (const char *)value, indent);
 }
 
+static void inner_bool(FILE *out, const void *value, int indent) {
+    (void)indent;
+    fputs(*(const int *)value ? "true" : "false", out);
+}
+
 static void inner_f32(FILE *out, const void *value, int indent) {
     (void)indent;
     debug_f32(out, *(const float *)value);
@@ -135,6 +140,9 @@ void debug_data_type(FILE *out, const DataType *value, int indent) {
     case DataType_Double:
         fputs("Double", out);
         break;
+    case DataType_Boolean:
+        fputs("Boolean", out);
+        break;
     case DataType_Unit:
         fputs("Unit", out);
         break;
@@ -155,6 +163,11 @@ void debug_data_type_with_value(FILE *out, const DataTypeWithValue *value,
     case DataTypeWithValue_Double: {
         float number = value->Double.value;
         debug_single(out, "Double", indent, inner_f32, &number);
+        break;
+    }
+    case DataTypeWithValue_Boolean: {
+        int boolean = value->Boolean.value;
+        debug_single(out, "Boolean", indent, inner_bool, &boolean);
         break;
     }
     case DataTypeWithValue_Unit:
@@ -185,6 +198,9 @@ void debug_token(FILE *out, const Token *value, int indent) {
     switch (value->type) {
     case T_KEY_WORD:
         switch (value->keyword) {
+        case KW_Boolean:
+            fputs("BooleanKeyword", out);
+            break;
         case KW_def:
             fputs("Def", out);
             break;
@@ -624,6 +640,11 @@ void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent) {
     case ArithmeticPart_String:
         debug_single(out, "String", indent, inner_str, value->String.value);
         break;
+    case ArithmeticPart_Boolean: {
+        int boolean = value->Boolean.value;
+        debug_single(out, "Boolean", indent, inner_bool, &boolean);
+        break;
+    }
     case ArithmeticPart_Identifier:
         fputs("Identifier {\n", out);
         pad(out, indent + 1);
