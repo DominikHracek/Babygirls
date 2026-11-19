@@ -185,6 +185,10 @@ static int generate_expression_stack(ArithmeticPart *part) {
             printf("\n");
             break;
 
+        case ArithmeticPart_Boolean:
+            printf("PUSHS bool@%s\n", part->Boolean.value ? "true" : "false");
+            break;
+
         case ArithmeticPart_FunctionCall:
             if (strcmp(part->FunctionCall.name, "print") == 0) { //kontrola zda vestavena funkce print
                 static int print_var_cnt = 0;
@@ -235,6 +239,16 @@ static int generate_expression_stack(ArithmeticPart *part) {
                 printf("JUMPIFNEQ read_ok_s_%d GF@%%tmp_cmp string@nil\n", cur_r);
                 printf("MOVE GF@%%tmp_read string@\n"); //pri chybe vrati prazdny retezec
                 printf("LABEL read_ok_s_%d\n", cur_r);
+                printf("PUSHS GF@%%tmp_read\n");
+            }
+
+            else if (strcmp(part->FunctionCall.name, "readBoolean") == 0) {
+                static int r_cnt = 0; int cur_r = r_cnt++;
+                printf("READ GF@%%tmp_read bool\n");
+                printf("TYPE GF@%%tmp_cmp GF@%%tmp_read\n");
+                printf("JUMPIFNEQ read_ok_b_%d GF@%%tmp_cmp string@nil\n", cur_r);
+                printf("MOVE GF@%%tmp_read bool@false\n"); // pri chybe / EOF vrati false
+                printf("LABEL read_ok_b_%d\n", cur_r);
                 printf("PUSHS GF@%%tmp_read\n");
             }
 
@@ -368,6 +382,39 @@ static int generate_expression_stack(ArithmeticPart *part) {
             break;
 
         case ArithmeticPart_Operation:
+        //vyhodnoceni pro && (prava str. se nevyhodnti, pokud je leva false)
+            if (part->Operation.operation == Operation_And) {
+                static int and_cnt = 0;
+                int id = and_cnt++;
+                if (generate_expression_stack(part->Operation.left_side) != 0)
+                    return 99;
+                printf("POPS GF@%%tmp_op1\n");
+                printf("JUMPIFEQ %%and_false_%d GF@%%tmp_op1 bool@false\n", id);
+                if (generate_expression_stack(part->Operation.right_side) != 0)
+                    return 99;
+                printf("JUMP %%and_end_%d\n", id);
+                printf("LABEL %%and_false_%d\n", id);
+                printf("PUSHS bool@false\n");
+                printf("LABEL %%and_end_%d\n", id);
+                break;
+            }
+
+            //vyhodnoceni pro || (prava strana se nevyhodnoti, pokud je leva true)
+            if (part->Operation.operation == Operation_Or) {
+                static int or_cnt = 0;
+                int id = or_cnt++;
+                if (generate_expression_stack(part->Operation.left_side) != 0)
+                    return 99;
+                printf("POPS GF@%%tmp_op1\n");
+                printf("JUMPIFEQ %%or_true_%d GF@%%tmp_op1 bool@true\n", id);
+                if (generate_expression_stack(part->Operation.right_side) != 0)
+                    return 99;
+                printf("JUMP %%or_end_%d\n", id);
+                printf("LABEL %%or_true_%d\n", id);
+                printf("PUSHS bool@true\n");
+                printf("LABEL %%or_end_%d\n", id);
+                break;
+            }
             if (generate_expression_stack(part->Operation.left_side) != 0)
                 return 99;
             if (generate_expression_stack(part->Operation.right_side) != 0)
@@ -514,14 +561,6 @@ static int generate_expression_stack(ArithmeticPart *part) {
                     printf("PUSHS GF@%%tmp_result\n"); //vlozeni vysledku na zas.
                     break;
                 }
-
-                case Operation_And:
-                    printf("ANDS\n");
-                    break;
-
-                case Operation_Or:
-                    printf("ORS\n");
-                    break;
 
                 default:
                     break;
