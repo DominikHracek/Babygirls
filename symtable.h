@@ -56,7 +56,7 @@ typedef struct {
  *
  * @param self The new symtable, owned by the caller who has to free it with
  * symtable_free()
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int symtable_new(Symtable **self);
 
@@ -73,8 +73,8 @@ void symtable_free(Symtable *self);
  * @param self The symtable
  * @param symbol The symbol to insert. It is owned by the symtable afterwards,
  * and it is freed if it cannot be inserted.
- * @return 0 on success, 1 if the name is already defined in the current scope
- * or memory could not be allocated
+ * @return 0 on success, REDEFINED_SEMANTICS if the name is already defined in
+ * the current scope, INTERNAL_ERROR if memory could not be allocated
  */
 int symtable_insert(Symtable *self, Symbol *symbol);
 
@@ -95,7 +95,7 @@ Symbol *symtable_get(Symtable *self, char *name);
  * This is done when entering the body of an if, a while, a function, etc.
  *
  * @param self The symtable
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int symtable_enter_scope(Symtable *self);
 
@@ -115,7 +115,7 @@ void symtable_leave_scope(Symtable *self);
  *
  * @param signature The signature to copy
  * @param symbol The new symbol, owned by the caller
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int symbol_from_function_signature(FunctionSignature *signature,
                                    Symbol **symbol);

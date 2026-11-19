@@ -454,7 +454,9 @@ struct AstPart {
  * checked to have a valid form, its name is not validated here.
  *
  * @param self The parser, the resulting AST is stored in its `ast` field
- * @return 0 on success, 1 on error
+ * @return 0 on success, otherwise the code of the first error found:
+ * LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR, REDEFINED_SEMANTICS or
+ * INTERNAL_ERROR
  */
 int parse(Parser *self);
 
@@ -472,7 +474,7 @@ void free_parser(Parser *self);
  *
  * @param self The parser whose AST is pushed into
  * @param astpart The part to push, owned by the AST on success
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int ast_push(Parser *self, AstPart astpart);
 
@@ -485,7 +487,7 @@ int ast_push(Parser *self, AstPart astpart);
  *
  * @param ast The Ast to push into
  * @param ast_part The part to push, owned by the Ast on success
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int ast_vec_push(Ast *ast, AstPart ast_part);
 
@@ -496,7 +498,7 @@ int ast_vec_push(Ast *ast, AstPart ast_part);
  * symtable with the built-in functions.
  *
  * @param self The parser to initialize
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int init_parser(Parser *self);
 
@@ -509,7 +511,7 @@ int init_parser(Parser *self);
  * @param self The parser
  * @param token The next token, owned by the caller who has to free it with
  * free_token()
- * @return 0 on success, 1 on a lexical error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR on a lexical error
  */
 int next_token(Parser *self, Token *token);
 
@@ -522,7 +524,7 @@ int next_token(Parser *self, Token *token);
  * @param self The parser
  * @param token Pointer to the peeked token, owned by the parser, so it must not
  * be freed and may only be used until the next call of next_token()
- * @return 0 on success, 1 on a lexical error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR on a lexical error
  */
 int peek_token(Parser *self, Token **token);
 
@@ -548,7 +550,8 @@ int operation_compare(Operation operation, Operation other);
  *
  * @param token The token to convert
  * @param operation The resulting operation
- * @return 0 on success, 1 if the token is not an operator
+ * @return 0 on success, SYNTACTIC_ANALYSIS_ERROR if the token is not an
+ * operator
  */
 int operation_from_token(const Token *token, Operation *operation);
 
@@ -571,7 +574,8 @@ short precedence_from_operation(Operation operation);
  *
  * @param token The token to convert
  * @param data_type The resulting data type
- * @return 0 on success, 1 if the token is not a data type
+ * @return 0 on success, SYNTACTIC_ANALYSIS_ERROR if the token is not a data
+ * type
  */
 int data_type_from_token(const Token *token, DataType *data_type);
 
@@ -580,7 +584,7 @@ int data_type_from_token(const Token *token, DataType *data_type);
  *
  * @param self The parameters to push into
  * @param argument The parameter to push, owned by `self` on success
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int function_signature_arguments_push(FunctionSignatureArguments *self,
                                       FunctionSignatureArgument argument);
@@ -590,7 +594,7 @@ int function_signature_arguments_push(FunctionSignatureArguments *self,
  *
  * @param self The arguments to push into
  * @param argument The argument to push, owned by `self` on success
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int function_call_arguments_push(FunctionCallArguments *self,
                                  FunctionCallArgument argument);
@@ -664,7 +668,7 @@ void free_statement_left_side(StatementLeftSide *left_side);
  *
  * @param argument The parameter to copy
  * @param copy The copy, owned by the caller
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int copy_function_signature_argument(FunctionSignatureArgument *argument,
                                      FunctionSignatureArgument *copy);
@@ -674,7 +678,7 @@ int copy_function_signature_argument(FunctionSignatureArgument *argument,
  *
  * @param arguments The parameters to copy
  * @param copy The copy, owned by the caller
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
                                       FunctionSignatureArguments *copy);
@@ -702,7 +706,9 @@ void free_function_signature(FunctionSignature *signature);
  * @param self The parser
  * @param is_main Non-zero if the function is `@main`
  * @param ast_part The parsed function, owned by the caller on success
- * @return 0 on success, 1 on error
+ * @return 0 on success, otherwise the code of the first error found:
+ * LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR, REDEFINED_SEMANTICS or
+ * INTERNAL_ERROR
  */
 int parse_function(Parser *self, int is_main, AstPart *ast_part);
 
@@ -717,7 +723,8 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part);
  *
  * @param self The parser
  * @param ast_part The parsed import, owned by the caller on success
- * @return 0 on success, 1 on error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
  */
 int parse_import(Parser *self, AstPart *ast_part);
 
@@ -732,7 +739,8 @@ int parse_import(Parser *self, AstPart *ast_part);
  * @param statement_beginning What the statement begins with, which is already
  * consumed
  * @param ast_part The parsed statement, owned by the caller on success
- * @return 0 on success, 1 on error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
  */
 int parse_statement(Parser *self, StatementBeginning statement_beginning,
                     AstPart *ast_part);
@@ -747,7 +755,8 @@ int parse_statement(Parser *self, StatementBeginning statement_beginning,
  * @param closing_indent Indentation level that ends the body
  * @param body The parsed body, empty if the body has no lines. On success it
  * is owned by the caller, on error it is already freed.
- * @return 0 on success, 1 on error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
  */
 int parse_body(Parser *self, short closing_indent, Ast *body);
 
@@ -759,7 +768,8 @@ int parse_body(Parser *self, short closing_indent, Ast *body);
  *
  * @param self The parser
  * @param ast_part The parsed loop, owned by the caller on success
- * @return 0 on success, 1 on error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
  */
 int parse_while(Parser *self, AstPart *ast_part);
 
@@ -772,7 +782,8 @@ int parse_while(Parser *self, AstPart *ast_part);
  *
  * @param self The parser
  * @param if_statement The parsed if statement, owned by the caller on success
- * @return 0 on success, 1 on error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
  */
 int parse_if(Parser *self, IfStatement *if_statement);
 
@@ -792,7 +803,8 @@ int parse_if(Parser *self, IfStatement *if_statement);
  * @param breaking_token_condition Returns non-zero for a token that ends the
  * expression
  * @param arithmetic_part The parsed expression, owned by the caller on success
- * @return 0 on success, 1 on error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
  */
 int parse_arithmetics(Parser *self, char *precalculated_left_side,
                       short precedence,
@@ -805,8 +817,9 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
  * @param self The parser
  * @param type The expected type of the token
  * @param token The consumed token, owned by the caller on success
- * @return 0 if the token has the type, 1 otherwise, in which case the token is
- * already freed
+ * @return 0 if the token has the type, LEXICAL_ANALYSIS_ERROR on a lexical
+ * error, SYNTACTIC_ANALYSIS_ERROR if it has another type, in which case the
+ * token is already freed
  */
 int expect_token(Parser *self, tType type, Token *token);
 
@@ -818,8 +831,9 @@ int expect_token(Parser *self, tType type, Token *token);
  * @param self The parser
  * @param keyword The expected keyword
  * @param token The consumed token, owned by the caller on success
- * @return 0 if the token is the keyword, 1 otherwise, in which case the token
- * is already freed
+ * @return 0 if the token is the keyword, LEXICAL_ANALYSIS_ERROR on a lexical
+ * error, SYNTACTIC_ANALYSIS_ERROR if it is another token, in which case the
+ * token is already freed
  */
 int expect_keyword(Parser *self, tKeyword keyword, Token *token);
 
@@ -832,7 +846,8 @@ int expect_keyword(Parser *self, tKeyword keyword, Token *token);
  * @param self The parser
  * @param data_type The data type, owned by the caller who has to free it, or
  * NULL if there is no explicit data type
- * @return 0 on success, 1 on error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
  */
 int read_data_type(Parser *self, DataType **data_type);
 
@@ -846,7 +861,8 @@ int read_data_type(Parser *self, DataType **data_type);
  * @param token The token to convert
  * @param data_type The resulting data type, which has to be freed with
  * free_data_type_with_value()
- * @return 0 on success, 1 if the token cannot be converted
+ * @return 0 on success, SYNTACTIC_ANALYSIS_ERROR if the token cannot be
+ * converted, INTERNAL_ERROR if memory could not be allocated
  */
 int data_type_with_value_from_token(Parser *self, const Token *token,
                                     DataTypeWithValue *data_type);
@@ -866,7 +882,7 @@ void free_data_type_with_value(DataTypeWithValue *data_type);
  * @param data_type The data type, or NULL
  * @param variable_data_type The result, owned by the caller, NULL if
  * `data_type` is NULL
- * @return 0 on success, 1 if memory could not be allocated
+ * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
 int create_unknown_variable_data_type(DataType *data_type,
                                       VariableDataType **variable_data_type);
@@ -884,7 +900,8 @@ void free_variable_data_type(VariableDataType *variable_data_type);
  * @param token The token to convert
  * @param arithmetic_part The resulting expression, owned by the caller on
  * success
- * @return 0 on success, 1 if the token cannot be converted
+ * @return 0 on success, SYNTACTIC_ANALYSIS_ERROR if the token cannot be
+ * converted, INTERNAL_ERROR if memory could not be allocated
  */
 int arithmetic_part_from_token(Token *token, ArithmeticPart *arithmetic_part);
 

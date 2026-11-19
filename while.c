@@ -3,6 +3,7 @@
  * @brief Parser of while loops.
  */
 
+#include "errors.h"
 #include "parser.h"
 #include "scanner.h"
 #include <stdlib.h>
@@ -18,30 +19,34 @@ static int is_do_token(Token *token) {
 }
 
 int parse_while(Parser *self, AstPart *ast_part) {
+    int status;
     ArithmeticPart condition;
-    if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_do_token,
-                          &condition) != 0) {
-        return 1;
+    status = parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_do_token,
+                               &condition);
+    if (status != 0) {
+        return status;
     }
     short while_indent = self->indent;
 
     Token do_token;
-    if (expect_keyword(self, KW_do, &do_token) != 0) {
+    status = expect_keyword(self, KW_do, &do_token);
+    if (status != 0) {
         free_arithmetic_part(&condition);
-        return 1;
+        return status;
     }
     free_token(&do_token);
     Ast body;
-    if (parse_body(self, while_indent, &body) != 0) {
+    status = parse_body(self, while_indent, &body);
+    if (status != 0) {
         free_arithmetic_part(&condition);
-        return 1;
+        return status;
     }
 
     AstPart *new_condition = malloc(sizeof(AstPart));
     if (new_condition == NULL) {
         free_ast_vec(&body);
         free_arithmetic_part(&condition);
-        return 1;
+        return INTERNAL_ERROR;
     }
     new_condition->tag = Arithmetic;
     new_condition->Arithmetic = condition;

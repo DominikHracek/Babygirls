@@ -3,6 +3,7 @@
  * @brief Parser of if statements.
  */
 
+#include "errors.h"
 #include "parser.h"
 #include "scanner.h"
 #include <stdio.h>
@@ -27,9 +28,11 @@ static int is_then_token(Token *token) {
  * @param self The parser
  * @param else_statement The parsed branch, NULL if there is no `else`, owned by
  * the caller otherwise
- * @return 0 on success, 1 on error
+ * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
+ * INTERNAL_ERROR on error
  */
 static int parse_else(Parser *self, Else **else_statement) {
+    int status;
     *else_statement = NULL;
     Token *peeked;
     if (peek_token(self, &peeked) != 0 || peeked->type != T_KEY_WORD ||
@@ -43,7 +46,7 @@ static int parse_else(Parser *self, Else **else_statement) {
     Else *new_else = malloc(sizeof(Else));
     if (new_else == NULL) {
         fprintf(stderr, "out of memory\n");
-        return 1;
+        return INTERNAL_ERROR;
     }
     if (peek_token(self, &peeked) == 0 && peeked->type == T_KEY_WORD &&
         peeked->keyword == KW_if) {
@@ -55,21 +58,23 @@ static int parse_else(Parser *self, Else **else_statement) {
         if (if_statement == NULL) {
             fprintf(stderr, "out of memory\n");
             free(new_else);
-            return 1;
+            return INTERNAL_ERROR;
         }
-        if (parse_if(self, if_statement) != 0) {
+        status = parse_if(self, if_statement);
+        if (status != 0) {
             free(if_statement);
             free(new_else);
-            return 1;
+            return status;
         }
         new_else->tag = Else_ElseIf;
         new_else->ElseIf = if_statement;
     } else {
         short else_indent = self->indent;
         Ast body;
-        if (parse_body(self, else_indent, &body) != 0) {
+        status = parse_body(self, else_indent, &body);
+        if (status != 0) {
             free(new_else);
-            return 1;
+            return status;
         }
         new_else->tag = Else_Else_Statement;
         new_else->Else_Statement.body = body;
@@ -79,23 +84,27 @@ static int parse_else(Parser *self, Else **else_statement) {
 }
 
 int parse_if(Parser *self, IfStatement *if_statement) {
+    int status;
     ArithmeticPart condition;
-    if (parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_then_token,
-                          &condition) != 0) {
-        return 1;
+    status = parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_then_token,
+                               &condition);
+    if (status != 0) {
+        return status;
     }
 
     Token then_token;
-    if (expect_keyword(self, KW_then, &then_token) != 0) {
+    status = expect_keyword(self, KW_then, &then_token);
+    if (status != 0) {
         free_arithmetic_part(&condition);
-        return 1;
+        return status;
     }
     free_token(&then_token);
     short if_indent = self->indent;
     Ast body;
-    if (parse_body(self, if_indent, &body) != 0) {
+    status = parse_body(self, if_indent, &body);
+    if (status != 0) {
         free_arithmetic_part(&condition);
-        return 1;
+        return status;
     }
     Token *peeked;
     while (peek_token(self, &peeked) == 0 &&
@@ -112,13 +121,14 @@ int parse_if(Parser *self, IfStatement *if_statement) {
     if (self->indent != if_indent) {
         free_ast_vec(&body);
         free_arithmetic_part(&condition);
-        return 1;
+        return SYNTACTIC_ANALYSIS_ERROR;
     }
     Else *else_statement;
-    if (parse_else(self, &else_statement) != 0) {
+    status = parse_else(self, &else_statement);
+    if (status != 0) {
         free_ast_vec(&body);
         free_arithmetic_part(&condition);
-        return 1;
+        return status;
     }
 
     AstPart *if_condition = malloc(sizeof(AstPart));
@@ -128,7 +138,7 @@ int parse_if(Parser *self, IfStatement *if_statement) {
         }
         free_ast_vec(&body);
         free_arithmetic_part(&condition);
-        return 1;
+        return INTERNAL_ERROR;
     }
     if_condition->tag = Arithmetic;
     if_condition->Arithmetic = condition;

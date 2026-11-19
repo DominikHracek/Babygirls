@@ -3,6 +3,7 @@
  * @brief Implementation of the hashtable.
  */
 
+#include "errors.h"
 #include "hashtable.h"
 #include <stdlib.h>
 #include <string.h>
@@ -175,12 +176,12 @@ int hashtable_insert(HashTable *self, Item *key) {
     char *name = key->name;
 
     if (hashtable_get(self, name) != NULL) {
-        return 1;
+        return REDEFINED_SEMANTICS;
     }
 
     long index = hashtable_get_index(self, name, ToFind_FirstEmptySpace);
     if (index == -1) {
-        return 1;
+        return INTERNAL_ERROR;
     }
 
     self->items[index] = key;

@@ -57,7 +57,8 @@ Item *hashtable_get(HashTable *self, char *key);
  *
  * @param self The hashtable
  * @param key The item to insert, owned by the hashtable on success
- * @return 0 on success, 1 if the key already exists or the hashtable is full
+ * @return 0 on success, REDEFINED_SEMANTICS if the key already exists,
+ * INTERNAL_ERROR if the hashtable is full
  */
 int hashtable_insert(HashTable *self, Item *key);
 
