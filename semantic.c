@@ -35,10 +35,21 @@ static const char *data_type_name(DataType t) {
     }
     return "<garbage>";
 } //-------------------------------------------------------------------------------------------------
-// since I can not find out the return type of function in which Return is as a element in function
-// body I have to create this struct which will save the type of function I enter
-// there are no nested functions so there can be only one active function at the time
-// if i would not have that checkmark i would not return right datatype when "return" line occours
+// helper function which checks the name of function call for built in functions
+static int built_in_functions(char *function_name) {
+    if (function_name == NULL) {
+        return 0;
+    }
+    return strcmp(function_name, "print") == 0 || strcmp(function_name, "readLine") == 0 ||
+           strcmp(function_name, "readInt") == 0 || strcmp(function_name, "readDouble") == 0 ||
+           strcmp(function_name, "toStr") == 0 || strcmp(function_name, "toInt") == 0 ||
+           strcmp(function_name, "strLength") == 0 || strcmp(function_name, "subStr") == 0 ||
+           strcmp(function_name, "ord") == 0 || strcmp(function_name, "chr") == 0;
+}
+// since I can not find out the return type of function in which Return is as a element in
+// function body I have to create this struct which will save the type of function I enter there
+// are no nested functions so there can be only one active function at the time if i would not
+// have that checkmark i would not return right datatype when "return" line occours
 static struct {
     // am I currently analyzing the inside of a function?
     int body_indicator;
@@ -49,7 +60,7 @@ int main_count = 0;
 // Helper function: Double variable should accept Int value
 int compare_datatypes(DataType left_side_target, DataType right_side_value) {
     // for print, toStr ...
-    if (left_side_target == DataType_Any) {
+    if ((left_side_target == DataType_Any) || (right_side_value == DataType_Any)) {
         return 0;
     }
     // actuall comparison
@@ -236,7 +247,8 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
     Symbol *entry = symtable_get(self->symtable, identication->Identifier.name);
     // if it is not in HT or is but has different tag then error
     if (entry == NULL || entry->tag != Symbol_Variable) {
-        fprintf(stderr, "Variable identifier ' %s ' not in HT\n", identication->Identifier.name);
+        FAIL(UNDEFINED_SEMANTICS, "Variable identifier ' %s ' not in HT\n",
+             identication->Identifier.name);
         return UNDEFINED_SEMANTICS;
     }
     // var val handling
@@ -263,6 +275,9 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
     case ArithmeticPart_Int:
         *expression_datatype = DataType_Int;
         break;
+    case ArithmeticPart_Boolean:
+        *expression_datatype = DataType_Boolean;
+        break;
     case ArithmeticPart_Double:
         *expression_datatype = DataType_Double;
         break;
@@ -287,7 +302,8 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         if (result != 0) {
             return result;
         }
-        if (left != right) {
+
+        if (compare_datatypes(left, right)) {
             FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
                  data_type_name(right));
             fprintf(stderr, "type mismatch: left is %s, right is %s\n", data_type_name(left),
@@ -297,7 +313,7 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         // for every of these operations applies one rule
         switch (arithmetic->Operation.operation) {
         case Operation_Addition:
-            if ((left != DataType_Int) && (left != DataType_Double) && (left != DataType_String)) {
+            if ((compare_datatypes(left, right) != 0) && (left != DataType_String)) {
                 FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
                      data_type_name(right));
                 return INCOMPATIBLE_TYPES;
@@ -309,7 +325,7 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         case Operation_Multiplication:
         case Operation_Division:
             // only Int or Double data type can have these operations
-            if ((left != DataType_Int) && (left != DataType_Double)) {
+            if (compare_datatypes(left, right) != 0) {
                 FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
                      data_type_name(right));
                 return INCOMPATIBLE_TYPES;
@@ -341,20 +357,25 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         Symbol *identifier = symtable_get(self->symtable, arithmetic->Identifier.name);
         // if it is not in HT or is but has different tag then error
         if (identifier == NULL || identifier->tag != Symbol_Variable) {
-            fprintf(stderr, " ' %s ' in arithmetic part not in HT\n", arithmetic->Identifier.name);
-
+            FAIL(UNDEFINED_SEMANTICS, " ' %s ' in arithmetic part not in HT\n",
+                 arithmetic->Identifier.name);
             return UNDEFINED_SEMANTICS;
         } // if the identifier is in the HT then we return data type of identifier
         *expression_datatype = variable_type(identifier);
         break;
 
     case ArithmeticPart_FunctionCall:
-        // check if the name occours in HT
-
+        // checks if the name of function call is in Symbol Table
         Symbol *fun_call = symtable_get(self->symtable, arithmetic->FunctionCall.name);
+        // if the name is not in symbol table or it is but has different purpouse then it's an error
         if ((fun_call == NULL) || (fun_call->tag != Symbol_FunctionSignature)) {
+            FAIL(UNDEFINED_SEMANTICS,
+                 "Function call %s either does not exist in HT or it does but has different tag",
+                 fun_call->FunctionCall.name);
             return UNDEFINED_SEMANTICS;
         }
+
+        // if(built_in_functions(arithmetic->FunctionCall.name)){}
 
         int signature_argument_count = fun_call->FunctionSignature.args.length;
         int fun_call_argument_count = arithmetic->FunctionCall.arguments.length;
@@ -371,23 +392,33 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
 
             ArithmeticPart *argument_expression =
                 arithmetic->FunctionCall.arguments.items[i].data_type;
-            if (argument_expression == NULL) {
-                FAIL(INTERNAL_ERROR,
-                     "call to %s: argument %d has no expression (parser left it NULL)",
-                     arithmetic->FunctionCall.name, i + 1);
-            }
-            int finom = expression_type(self, argument_expression, &argument_data_type);
-            if (finom != 0) {
-                return finom;
-            }
+            // argument is correct
+            if (argument_expression != NULL) {
+                result = expression_type(self, argument_expression, &argument_data_type);
 
-            int result = expression_type(
-                self, arithmetic->FunctionCall.arguments.items[i].data_type, &argument_data_type);
-            // checking if all is okay in the expression
-            if (result != 0) {
-                return result;
+                if (result != 0) {
+                    // error occoured in argument expression
+                    return result;
+                }
+            } // argument is some type of variable or function call again
+            else if (argument_expression == NULL) {
+                // try to find it in ST
+                char *argument_name = arithmetic->FunctionCall.arguments.items[i].name;
+                Symbol *lookup_element = NULL;
+                if (argument_name != NULL) {
+                    lookup_element = symtable_get(self->symtable, argument_name);
+                }
+                if ((lookup_element == NULL) || (lookup_element->tag != Symbol_Variable)) {
+                    FAIL(UNDEFINED_SEMANTICS,
+                         "call to %s: argument %d ('%s') is not a defined variable",
+                         arithmetic->FunctionCall.name, i + 1,
+                         arithmetic->FunctionCall.arguments.items[i].name);
+                    return UNDEFINED_SEMANTICS;
+                }
+                // find out what datatype does variable in argument have
+                argument_data_type = variable_type(lookup_element);
             }
-
+            ////////
             // checking if the types match
             if (compare_datatypes(*fun_call->FunctionSignature.args.items[i].data_type,
                                   argument_data_type) != 0) {
@@ -506,8 +537,8 @@ int if_handling(Parser *self, AstPart condition) {
             }
             // this is different than before, I have to manually set analysis of else body
 
-            int else_result = analyze_ast(self, &else_statement->Else.body);
-            symtable_leave_scope(self->symtable);
+            int else_result = analyze_ast(self, &else_statement->Else_Statement.body);
+            // symtable_leave_scope(self->symtable); MBY PROBLEM
             if (else_result != 0) {
                 symtable_leave_scope(self->symtable);
                 return else_result;
@@ -525,7 +556,8 @@ int analyze_ast(Parser *self, Ast *ast) {
     for (int i = 0; i < ast->length; i++) {
         switch (ast->parts[i].tag) {
         case Function:
-            // if function returns non-zero value the condition will pass and it will return 0
+            // if function returns non-zero value the condition will pass and it will return
+            // 0
 
             result = function_handling(self, ast->parts[i]);
             if (result != 0) {
@@ -554,7 +586,8 @@ int analyze_ast(Parser *self, Ast *ast) {
             }
             break;
         case Return:
-            // I want to be in body when I am here since this checks return datatype conditions
+            // I want to be in body when I am here since this checks return datatype
+            // conditions
             if (current_function.body_indicator != 1) {
                 return OTHER_SEMANTIC_ERROR;
             }
