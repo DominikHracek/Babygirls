@@ -1,51 +1,11 @@
-
 #include "semantic.h"
 #include "symtable.h"
 #define _POSIX_C_SOURCE 200809L
-
 #include "errors.h"
 #include "parser.h"
-#include <stdio.h>
 #include <stdlib.h>
-#include <string.h> //compare import with it's correct form
-//-------------------------------------------------------------------------------------------------
-#define FAIL(code, ...)                                                                            \
-    do {                                                                                           \
-        fprintf(stderr, "[%s:%d] ", __FILE__, __LINE__);                                           \
-        fprintf(stderr, __VA_ARGS__);                                                              \
-        fputc('\n', stderr);                                                                       \
-        return (code);                                                                             \
-    } while (0)
+#include <string.h>
 
-static const char *data_type_name(DataType t) {
-    switch (t) {
-    case DataType_Any:
-        return "Any";
-    case DataType_Int:
-        return "Int";
-    case DataType_String:
-        return "String";
-    case DataType_Double:
-        return "Double";
-    case DataType_Unit:
-        return "Unit";
-        // REMOVE AFTERWARDS
-    case DataType_Boolean:
-        return "Boolean";
-    }
-    return "<garbage>";
-} //-------------------------------------------------------------------------------------------------
-// helper function which checks the name of function call for built in functions
-static int built_in_functions(char *function_name) {
-    if (function_name == NULL) {
-        return 0;
-    }
-    return strcmp(function_name, "print") == 0 || strcmp(function_name, "readLine") == 0 ||
-           strcmp(function_name, "readInt") == 0 || strcmp(function_name, "readDouble") == 0 ||
-           strcmp(function_name, "toStr") == 0 || strcmp(function_name, "toInt") == 0 ||
-           strcmp(function_name, "strLength") == 0 || strcmp(function_name, "subStr") == 0 ||
-           strcmp(function_name, "ord") == 0 || strcmp(function_name, "chr") == 0;
-}
 // since I can not find out the return type of function in which Return is as a element in
 // function body I have to create this struct which will save the type of function I enter there
 // are no nested functions so there can be only one active function at the time if i would not
@@ -73,12 +33,32 @@ int compare_datatypes(DataType left_side_target, DataType right_side_value) {
     }
     return INCOMPATIBLE_TYPES;
 }
+
+static int function_ends_with_return(Ast *body) {
+    if (body->length == 0)
+        return 0;
+    AstPart *last = &body->parts[body->length - 1];
+    if (last->tag == Return)
+        return 1;
+    if (last->tag == If)
+        return if_all_branches_return(&last->If);
+    return 0;
+}
+
+static int if_all_branches_return(IfStatement *s) {
+    if (!function_ends_with_return(&s->body) || s->else_statement == NULL)
+        return 0;
+    Else *e = s->else_statement;
+    if (e->tag == Else_ElseIf)
+        return if_all_branches_return(e->ElseIf);
+    return function_ends_with_return(&e->Else_Statement.body);
+}
+
 static int function_handling(Parser *self, AstPart function) {
     // Go over signature and check if it's main
     if ((function.Function.signature.is_main == 1) &&
         ((function.Function.signature.args.length != 0) ||
          (function.Function.signature.return_type != DataType_Unit))) {
-        fprintf(stderr, "Main function or funciton declaration error\n");
         return INVALID_FUNCTION_ARGUMENTS;
     }
 
@@ -128,11 +108,12 @@ static int function_handling(Parser *self, AstPart function) {
     int already_checked = (declared_return_type == DataType_Unit);
 
     if (body_lenght > 0) {
+        int value = 0;
         AstPart *ls = &function.Function.body.parts[body_lenght - 1];
         switch (ls->tag) {
             // just 'a' or '1'/'3.14' on a line
         case Arithmetic:
-            int value = expression_type(self, &ls->Arithmetic, &return_type_last_item);
+            value = expression_type(self, &ls->Arithmetic, &return_type_last_item);
             if (value != 0) {
                 return value;
             }
@@ -152,7 +133,10 @@ static int function_handling(Parser *self, AstPart function) {
             }
             break;
         case If:
-            // skipping for now since it's not implemented yet
+            if ((declared_return_type != DataType_Unit) && (!if_all_branches_return(&ls->If))) {
+
+                return INCOMPATIBLE_TYPES;
+            }
             already_checked = 1;
             break;
         case While: // Unit
@@ -161,18 +145,15 @@ static int function_handling(Parser *self, AstPart function) {
     }
     if ((compare_datatypes(declared_return_type, return_type_last_item) != 0) &&
         (already_checked != 1)) {
-        FAIL(INCOMPATIBLE_TYPES, "function %s returns %s, but its body ends with %s",
-             function.Function.signature.name, data_type_name(declared_return_type),
-             data_type_name(return_type_last_item));
 
         return INCOMPATIBLE_TYPES;
     }
     symtable_leave_scope(self->symtable);
 
-    return 0; // no errors in the body or in the function itself
+    return 0;
 }
 
-// function that handles VariableDefinition in statements and returns results of comparison
+// function which handles VariableDefinition in statements and returns results of comparison
 // between right and left side of the statement
 static int variable_definition_handling(Parser *self, StatementLeftSide *definition,
                                         DataType right_side_datatype) {
@@ -182,8 +163,7 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
     if (definition->VariableDefinition.data_type != NULL) {
         DataType left_side_datatype = *definition->VariableDefinition.data_type;
         if (compare_datatypes(left_side_datatype, right_side_datatype) != 0) {
-            FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left_side_datatype),
-                 data_type_name(right_side_datatype));
+
             return INCOMPATIBLE_TYPES;
         }
         // var beno: Double = 1 -> if i would store the variable with right_side_datatype
@@ -196,8 +176,6 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
     //  if it is in HT, has tag Variable in HT, we check the indent of the element already in HT
     //  with ours and if that is matching then there is the same instance in HT already
     if ((lookup_element != NULL) && (lookup_element->tag == Symbol_Variable)) {
-        fprintf(stderr, "Here is the problem with redef. Variable name is %s\n",
-                lookup_element->Variable.name);
         return REDEFINED_SEMANTICS;
     }
     // if not we insert it with the it's data
@@ -236,6 +214,8 @@ static DataType variable_type(Symbol *entry) {
         return DataType_Double;
     case DataTypeWithValue_Unit:
         return DataType_Unit;
+    case DataTypeWithValue_Boolean:
+        return DataType_Boolean;
     }
     return DataType_Any;
 }
@@ -247,8 +227,7 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
     Symbol *entry = symtable_get(self->symtable, identication->Identifier.name);
     // if it is not in HT or is but has different tag then error
     if (entry == NULL || entry->tag != Symbol_Variable) {
-        FAIL(UNDEFINED_SEMANTICS, "Variable identifier ' %s ' not in HT\n",
-             identication->Identifier.name);
+
         return UNDEFINED_SEMANTICS;
     }
     // var val handling
@@ -260,7 +239,7 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
     DataType left_side_datatype = variable_type(entry);
     if ((left_side_datatype != right_side_datatype) &&
         (compare_datatypes(left_side_datatype, right_side_datatype) != 0)) {
-        FAIL(INCOMPATIBLE_TYPES, "right is %s ", data_type_name(right_side_datatype));
+
         return INCOMPATIBLE_TYPES;
     }
     return 0;
@@ -271,6 +250,9 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
 // pointer with value of right side expression datatype
 int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expression_datatype) {
     int result = 0;
+    DataType left, right;
+    Symbol *identifier = NULL;
+    Symbol *fun_call = NULL;
     switch (arithmetic->tag) {
     case ArithmeticPart_Int:
         *expression_datatype = DataType_Int;
@@ -292,7 +274,6 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         // left side of the expression
         // then i compare them together, see if the type is compatible and return type of
         // expression
-        DataType left, right;
         // I call the funciton one more time to go over operation left side
         result = expression_type(self, arithmetic->Operation.right_side, &right);
         if (result != 0) {
@@ -304,18 +285,14 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         }
 
         if (compare_datatypes(left, right)) {
-            FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
-                 data_type_name(right));
-            fprintf(stderr, "type mismatch: left is %s, right is %s\n", data_type_name(left),
-                    data_type_name(right));
+
             return INCOMPATIBLE_TYPES;
         }
         // for every of these operations applies one rule
         switch (arithmetic->Operation.operation) {
         case Operation_Addition:
             if ((compare_datatypes(left, right) != 0) && (left != DataType_String)) {
-                FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
-                     data_type_name(right));
+
                 return INCOMPATIBLE_TYPES;
             }
             *expression_datatype = left;
@@ -326,8 +303,7 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         case Operation_Division:
             // only Int or Double data type can have these operations
             if (compare_datatypes(left, right) != 0) {
-                FAIL(INCOMPATIBLE_TYPES, "left is %s, right is %s", data_type_name(left),
-                     data_type_name(right));
+
                 return INCOMPATIBLE_TYPES;
             }
             *expression_datatype = left;
@@ -354,11 +330,10 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
 
     case ArithmeticPart_Identifier:
         // look up name, if its in HT continue
-        Symbol *identifier = symtable_get(self->symtable, arithmetic->Identifier.name);
+        identifier = symtable_get(self->symtable, arithmetic->Identifier.name);
         // if it is not in HT or is but has different tag then error
         if (identifier == NULL || identifier->tag != Symbol_Variable) {
-            FAIL(UNDEFINED_SEMANTICS, " ' %s ' in arithmetic part not in HT\n",
-                 arithmetic->Identifier.name);
+
             return UNDEFINED_SEMANTICS;
         } // if the identifier is in the HT then we return data type of identifier
         *expression_datatype = variable_type(identifier);
@@ -366,16 +341,12 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
 
     case ArithmeticPart_FunctionCall:
         // checks if the name of function call is in Symbol Table
-        Symbol *fun_call = symtable_get(self->symtable, arithmetic->FunctionCall.name);
+        fun_call = symtable_get(self->symtable, arithmetic->FunctionCall.name);
         // if the name is not in symbol table or it is but has different purpouse then it's an error
         if ((fun_call == NULL) || (fun_call->tag != Symbol_FunctionSignature)) {
-            FAIL(UNDEFINED_SEMANTICS,
-                 "Function call %s either does not exist in HT or it does but has different tag",
-                 fun_call->FunctionCall.name);
+
             return UNDEFINED_SEMANTICS;
         }
-
-        // if(built_in_functions(arithmetic->FunctionCall.name)){}
 
         int signature_argument_count = fun_call->FunctionSignature.args.length;
         int fun_call_argument_count = arithmetic->FunctionCall.arguments.length;
@@ -409,22 +380,15 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
                     lookup_element = symtable_get(self->symtable, argument_name);
                 }
                 if ((lookup_element == NULL) || (lookup_element->tag != Symbol_Variable)) {
-                    FAIL(UNDEFINED_SEMANTICS,
-                         "call to %s: argument %d ('%s') is not a defined variable",
-                         arithmetic->FunctionCall.name, i + 1,
-                         arithmetic->FunctionCall.arguments.items[i].name);
+
                     return UNDEFINED_SEMANTICS;
                 }
                 // find out what datatype does variable in argument have
                 argument_data_type = variable_type(lookup_element);
             }
-            ////////
-            // checking if the types match
             if (compare_datatypes(*fun_call->FunctionSignature.args.items[i].data_type,
                                   argument_data_type) != 0) {
-                FAIL(INVALID_FUNCTION_ARGUMENTS, "call to %s: argument %d is %s, expected %s",
-                     arithmetic->FunctionCall.name, i + 1, data_type_name(argument_data_type),
-                     data_type_name(*fun_call->FunctionSignature.args.items[i].data_type));
+
                 return INVALID_FUNCTION_ARGUMENTS;
             }
         }
@@ -478,8 +442,7 @@ int while_handling(Parser *self, AstPart condition) {
         return result;
     }
     if (response != DataType_Boolean) {
-        FAIL(INCOMPATIBLE_TYPES, "while condition must be Boolean, got %s",
-             data_type_name(response));
+
         return INCOMPATIBLE_TYPES;
     }
     // create scope
@@ -501,7 +464,7 @@ int if_handling(Parser *self, AstPart condition) {
         return result_if;
     }
     if (response != DataType_Boolean) {
-        FAIL(INCOMPATIBLE_TYPES, "If condition must be Boolean, got %s", data_type_name(response));
+
         return INCOMPATIBLE_TYPES;
     }
     if (symtable_enter_scope(self->symtable) != 0) {
@@ -538,7 +501,7 @@ int if_handling(Parser *self, AstPart condition) {
             // this is different than before, I have to manually set analysis of else body
 
             int else_result = analyze_ast(self, &else_statement->Else_Statement.body);
-            // symtable_leave_scope(self->symtable); MBY PROBLEM
+            symtable_leave_scope(self->symtable);
             if (else_result != 0) {
                 symtable_leave_scope(self->symtable);
                 return else_result;
@@ -561,8 +524,6 @@ int analyze_ast(Parser *self, Ast *ast) {
 
             result = function_handling(self, ast->parts[i]);
             if (result != 0) {
-                fprintf(stderr, "error in function  %s - %i \n",
-                        ast->parts[i].Function.signature.name, result);
                 return result;
             }
             if (ast->parts[i].Function.signature.is_main == 1) {
@@ -602,9 +563,6 @@ int analyze_ast(Parser *self, Ast *ast) {
             if ((current_function.current_function_datatype != DataType_Unit) &&
                 (compare_datatypes(current_function.current_function_datatype,
                                    returning_datatype) != 0)) {
-                FAIL(INCOMPATIBLE_TYPES, "return: function returns %s, got %s",
-                     data_type_name(current_function.current_function_datatype),
-                     data_type_name(returning_datatype));
             }
 
             break;

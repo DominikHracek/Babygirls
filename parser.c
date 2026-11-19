@@ -1,4 +1,5 @@
 // strdup pro praci s clang misto gcc
+#include "semantic.h"
 #define _POSIX_C_SOURCE 200809L
 
 /**
@@ -47,8 +48,7 @@ int ast_push(Parser *self, AstPart astpart) {
     if (self->ast.length >= self->ast.capacity) {
         // Pokud ne, rozšíří kapacitu reallocem na dvojnásobnou velikost
         int new_capacity = self->ast.capacity * 2;
-        AstPart *new_parser =
-            realloc(self->ast.parts, new_capacity * sizeof(AstPart));
+        AstPart *new_parser = realloc(self->ast.parts, new_capacity * sizeof(AstPart));
         if (new_parser == NULL) {
             return INTERNAL_ERROR;
         }
@@ -66,8 +66,7 @@ int ast_push(Parser *self, AstPart astpart) {
 int ast_vec_push(Ast *ast, AstPart ast_part) {
     if (ast->length >= ast->capacity) {
         int new_capacity = ast->capacity == 0 ? 8 : ast->capacity * 2;
-        AstPart *new_parts =
-            realloc(ast->parts, new_capacity * sizeof(AstPart));
+        AstPart *new_parts = realloc(ast->parts, new_capacity * sizeof(AstPart));
         if (new_parts == NULL) {
             return INTERNAL_ERROR;
         }
@@ -252,8 +251,8 @@ int function_signature_arguments_push(FunctionSignatureArguments *self,
                                       FunctionSignatureArgument argument) {
     if (self->length >= self->capacity) {
         int new_capacity = self->capacity == 0 ? 8 : self->capacity * 2;
-        FunctionSignatureArgument *new_items = realloc(
-            self->items, new_capacity * sizeof(FunctionSignatureArgument));
+        FunctionSignatureArgument *new_items =
+            realloc(self->items, new_capacity * sizeof(FunctionSignatureArgument));
         if (new_items == NULL) {
             return INTERNAL_ERROR;
         }
@@ -265,8 +264,7 @@ int function_signature_arguments_push(FunctionSignatureArguments *self,
     return 0;
 }
 
-int function_call_arguments_push(FunctionCallArguments *self,
-                                 FunctionCallArgument argument) {
+int function_call_arguments_push(FunctionCallArguments *self, FunctionCallArgument argument) {
     if (self->length >= self->capacity) {
         int new_capacity = self->capacity == 0 ? 8 : self->capacity * 2;
         FunctionCallArgument *new_items =
@@ -379,8 +377,7 @@ void free_data_type_with_value(DataTypeWithValue *data_type) {
     }
 }
 
-int create_unknown_variable_data_type(DataType *data_type,
-                                      VariableDataType **variable_data_type) {
+int create_unknown_variable_data_type(DataType *data_type, VariableDataType **variable_data_type) {
     if (data_type == NULL) {
         *variable_data_type = NULL;
         return 0;
@@ -461,8 +458,7 @@ int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
     copy->capacity = 0;
     for (int i = 0; i < arguments->length; i++) {
         FunctionSignatureArgument argument;
-        if (copy_function_signature_argument(&arguments->items[i], &argument) !=
-            0) {
+        if (copy_function_signature_argument(&arguments->items[i], &argument) != 0) {
             free_function_signature_arguments(copy);
             return INTERNAL_ERROR;
         }
@@ -705,6 +701,10 @@ int parse(Parser *self) {
             return status;
         }
         self->indent = 0;
+    }
+    int result = analyze_ast(self, &self->ast);
+    if (result != 0) {
+        return result;
     }
     return 0;
 }
