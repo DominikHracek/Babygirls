@@ -142,12 +142,12 @@ int operation_compare(Operation operation, Operation other) {
         switch (other) {
         case Operation_Multiplication:
         case Operation_Division:
-            return -1;
+            return 1;
         case Operation_Addition:
         case Operation_Subtraction:
             return 0;
         default:
-            return 1;
+            return -1;
         }
     case Operation_Multiplication:
     case Operation_Division:
@@ -156,7 +156,7 @@ int operation_compare(Operation operation, Operation other) {
         case Operation_Division:
             return 0;
         default:
-            return 1;
+            return -1;
         }
     }
     return 0;
@@ -249,6 +249,9 @@ int data_type_from_token(const Token *token, DataType *data_type) {
         return 0;
     case KW_String:
         *data_type = DataType_String;
+        return 0;
+    case KW_Boolean:
+        *data_type = DataType_Boolean;
         return 0;
     default:
         return 1;
@@ -360,6 +363,7 @@ void free_arithmetic_part(ArithmeticPart *arithmetic_part) {
         break;
     case ArithmeticPart_Int:
     case ArithmeticPart_Double:
+    case ArithmeticPart_Boolean:
     case ArithmeticPart_Unit:
         break;
     case ArithmeticPart_String:
@@ -551,6 +555,18 @@ int data_type_with_value_from_token(Parser *self, const Token *token,
             return 1;
         }
         return 0;
+    case T_IDENTIFIER:
+        if (strcmp(token->value, "true") == 0) {
+            data_type->tag = DataTypeWithValue_Boolean;
+            data_type->Boolean.value = 1;
+            return 0;
+        }
+        if (strcmp(token->value, "false") == 0) {
+            data_type->tag = DataTypeWithValue_Boolean;
+            data_type->Boolean.value = 0;
+            return 0;
+        }
+        return 1;
     case T_LEFT_PAREN: {
         Token close_paren;
         if (expect_token(self, T_RIGHT_PAREN, &close_paren) != 0) {
@@ -573,6 +589,16 @@ int arithmetic_part_from_token(Parser *self, Token *token,
         arithmetic_part->Double.value = strtof(token->value, NULL);
         return 0;
     case T_IDENTIFIER: {
+        if (strcmp(token->value, "true") == 0) {
+            arithmetic_part->tag = ArithmeticPart_Boolean;
+            arithmetic_part->Boolean.value = 1;
+            return 0;
+        }
+        if (strcmp(token->value, "false") == 0) {
+            arithmetic_part->tag = ArithmeticPart_Boolean;
+            arithmetic_part->Boolean.value = 0;
+            return 0;
+        }
         char *name = strdup(token->value);
         if (name == NULL) {
             return 1;
@@ -584,6 +610,13 @@ int arithmetic_part_from_token(Parser *self, Token *token,
     case T_INTEGER:
         arithmetic_part->tag = ArithmeticPart_Int;
         arithmetic_part->Int.value = (int)strtol(token->value, NULL, 10);
+        return 0;
+    case T_STRING:
+        arithmetic_part->tag = ArithmeticPart_String;
+        arithmetic_part->String.value = strdup(token->value);
+        if (arithmetic_part->String.value == NULL) {
+            return 1;
+        }
         return 0;
     default:
         return 1;

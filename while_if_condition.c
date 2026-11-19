@@ -174,6 +174,16 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
     ArithmeticPart left_side;
     switch (left_side_token.type) {
     case T_IDENTIFIER: {
+        if (strcmp(left_side_token.value, "true") == 0) {
+            left_side.tag = ArithmeticPart_Boolean;
+            left_side.Boolean.value = 1;
+            break;
+        }
+        if (strcmp(left_side_token.value, "false") == 0) {
+            left_side.tag = ArithmeticPart_Boolean;
+            left_side.Boolean.value = 0;
+            break;
+        }
         Token *peeked;
         if (peek_token(self, &peeked) == 0 && peeked->type == T_LEFT_PAREN) {
             Token open_paren;

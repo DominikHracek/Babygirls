@@ -14,6 +14,7 @@ typedef enum {
     DataType_Int,
     DataType_String,
     DataType_Double,
+    DataType_Boolean,
     DataType_Unit,
 } DataType;
 
@@ -81,7 +82,7 @@ typedef struct {
         } Identifier;
 
         struct {
-            int mutable;
+            int mut;
         } Mutability;
     };
 } StatementBeginning;
@@ -90,6 +91,7 @@ typedef enum {
     DataTypeWithValue_Int,
     DataTypeWithValue_String,
     DataTypeWithValue_Double,
+    DataTypeWithValue_Boolean,
     DataTypeWithValue_Unit,
 } DataTypeWithValueTag;
 
@@ -107,6 +109,10 @@ typedef struct {
         struct {
             float value;
         } Double;
+
+        struct {
+            int value;
+        } Boolean;
     };
 } DataTypeWithValue;
 
@@ -143,6 +149,7 @@ typedef enum {
     ArithmeticPart_Int,
     ArithmeticPart_Double,
     ArithmeticPart_String,
+    ArithmeticPart_Boolean,
     ArithmeticPart_Identifier,
     ArithmeticPart_FunctionCall,
     // TODO: check if this is possible to happen and is correct - maybe a
@@ -175,13 +182,13 @@ struct ArithmeticPart {
         } String;
 
         struct {
+            int value;
+        } Boolean;
+
+        struct {
             char *name;
         } Identifier;
 
-        // BUG: probably remove as this can be expressed with the Identifier
-        // above, therefore this is probably not needed
-        // A return type of a function is the same as the `data_type` field of
-        // the Identifier enum variant above
         struct {
             char *name;
             FunctionCallArguments arguments;
