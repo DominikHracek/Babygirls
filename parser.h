@@ -115,14 +115,6 @@ typedef struct {
 } Ast;
 
 /**
- * @brief Priorita otevírací závorky.
- *
- * Je větší než priorita jakékoliv operace, takže výraz sestavený
- * s jejím použitím může ukončit pouze její ukončovací token.
- */
-#define OPEN_PAREN_PRECEDENCE (255)
-
-/**
  * @brief Stav parseru během sestavování zdrojového kódu.
  *
  * Parser posouvá scanner dále. Do symbolové tabulky se během sestavování
@@ -262,6 +254,7 @@ typedef enum {
     ArithmeticPart_Identifier,   /**< Název proměnné */
     ArithmeticPart_FunctionCall, /**< Volání funkce s argumenty */
     ArithmeticPart_Unit,         /**< Unit */
+    ArithmeticPart_Not,          /**< Negace `!` výrazu */
 } ArithmeticPartTag;
 
 /**
@@ -316,6 +309,11 @@ struct ArithmeticPart {
             char *name;                      /**< Název funkce */
             FunctionCallArguments arguments; /**< Argumenty volání */
         } FunctionCall;
+
+        /** Negace `!` výrazu, alokovaná v heapu */
+        struct {
+            ArithmeticPart *operand; /**< Negovaný výraz */
+        } Not;
     };
 };
 
@@ -556,17 +554,6 @@ int operation_compare(Operation operation, Operation other);
 int operation_from_token(const Token *token, Operation *operation);
 
 /**
- * @brief Vrátí číselnou prioritu operace.
- *
- * Čím nižší číslo, tím silněji se operace váže. Hodnoty jsou založeny
- * na https://en.wikipedia.org/wiki/Order_of_operations#Programming_languages
- *
- * @param operation Operace
- * @return Priorita operace
- */
-short precedence_from_operation(Operation operation);
-
-/**
  * @brief Převádí token na datový typ.
  *
  * Převod je založen na klíčovém slovu tokenu. `Any` není klíčové slovo,
@@ -786,18 +773,21 @@ int parse_while(Parser *self, AstPart *ast_part);
 int parse_if(Parser *self, IfStatement *if_statement);
 
 /**
- * @brief Sestaví výraz, např. `(1 + 3) * ((1 - 3) / (3 + 5)) * 10`,
- * do jednoho vnořeného ArithmeticPart.
+ * @brief Sestaví výraz pomocí precedenční tabulky a zásobníku.
  *
- * Operátory s číslem priority větším nebo rovným `precedence`
- * nejsou součástí výrazu, zůstávají pro volajícího.
+ * Terminály se ukládají na zásobník a redukují na nonterminály podle
+ * vztahu mezi vrcholem zásobníku a příchozím terminálem v precedenční
+ * tabulce, dokud celý výraz není jediný nonterminál.
+ *
+ * Parsování se zastaví, bez spotřebování, u tokenu odpovídajícího
+ * breaking_token_condition, nebo na konci souboru. Pokud
+ * precalculated_left_side není NULL, použije se jako první operand
+ * výrazu místo čtení ze scanneru.
  *
  * @param self Parser
  * @param precalculated_left_side Název identifikátoru, který je již
  * spotřebován a začíná výraz, nebo NULL, pokud výraz začíná
  * dalším tokenem
- * @param precedence Priorita operace, jejíž pravá strana se sestavuje,
- * nebo OPEN_PAREN_PRECEDENCE pro celý výraz
  * @param breaking_token_condition Vrátí nenulovou hodnotu pro token,
  * který výraz ukončí
  * @param arithmetic_part Sestavený výraz, při úspěchu vlastněný
@@ -806,7 +796,6 @@ int parse_if(Parser *self, IfStatement *if_statement);
  * nebo INTERNAL_ERROR v případě chyby
  */
 int parse_arithmetics(Parser *self, char *precalculated_left_side,
-                      short precedence,
                       int (*breaking_token_condition)(Token *),
                       ArithmeticPart *arithmetic_part);
 

@@ -7,8 +7,8 @@
  * @brief Jádro parseru: hlavní smyčka a pomocné funkce.
  */
 
-#include "errors.h"
 #include "parser.h"
+#include "errors.h"
 #include "scanner.h"
 #include "symtable.h"
 #include <stdlib.h>
@@ -219,30 +219,6 @@ int operation_from_token(const Token *token, Operation *operation) {
     }
 }
 
-short precedence_from_operation(Operation operation) {
-    switch (operation) {
-    case Operation_Multiplication:
-    case Operation_Division:
-        return 3;
-    case Operation_Addition:
-    case Operation_Subtraction:
-        return 4;
-    case Operation_Less:
-    case Operation_LessEqual:
-    case Operation_Greater:
-    case Operation_GreaterEqual:
-        return 6;
-    case Operation_NotEqual:
-    case Operation_Equal:
-        return 7;
-    case Operation_And:
-        return 11;
-    case Operation_Or:
-        return 12;
-    }
-    return 0;
-}
-
 int data_type_from_token(const Token *token, DataType *data_type) {
     if (token->type == T_IDENTIFIER && strcmp(token->value, "Any") == 0) {
         *data_type = DataType_Any;
@@ -382,6 +358,10 @@ void free_arithmetic_part(ArithmeticPart *arithmetic_part) {
         break;
     case ArithmeticPart_String:
         free(arithmetic_part->String.value);
+        break;
+    case ArithmeticPart_Not:
+        free_arithmetic_part(arithmetic_part->Not.operand);
+        free(arithmetic_part->Not.operand);
         break;
     case ArithmeticPart_Identifier:
         free(arithmetic_part->Identifier.name);
@@ -702,6 +682,11 @@ int parse(Parser *self) {
             free_token(&main_identifier);
             if (!is_main_name) {
                 return SYNTACTIC_ANALYSIS_ERROR;
+            }
+            // anotace @main může být na samostatném řádku před def
+            status = expect_line_end(self);
+            if (status != 0) {
+                return status;
             }
         }
 

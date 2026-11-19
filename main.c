@@ -1,5 +1,5 @@
-#include "debug.h"
 #include "parser.h"
+#include "semantic.h"
 
 int main(void) {
     Parser parser;
@@ -9,7 +9,7 @@ int main(void) {
     int status = parse(&parser);
     if (status == 0) {
         Ast *ast = &parser.ast;
-        DBG(ast);
+        status = semantic_parse(&parser);
     }
     free_parser(&parser);
     return status;
