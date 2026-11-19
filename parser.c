@@ -1,6 +1,11 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+/**
+ * @file parser.c
+ * @brief Core of the parser: the main loop and the helper functions.
+ */
+
 #include "parser.h"
 #include "scanner.h"
 #include "symtable.h"
@@ -34,16 +39,21 @@ void free_parser(Parser *self) {
 }
 
 int ast_push(Parser *self, AstPart astpart) {
+    // Check if we have enough room for pushing
     if (self->ast.length >= self->ast.capacity) {
+        // If not, extend the capacity by reallocing with twice the size
         int new_capacity = self->ast.capacity * 2;
         AstPart *new_parser =
             realloc(self->ast.parts, new_capacity * sizeof(AstPart));
         if (new_parser == NULL) {
             return 1;
         }
+        // Then update the pointer to the parts to point to the new reallocated
+        // memory
         self->ast.parts = new_parser;
         self->ast.capacity = new_capacity;
     }
+    // Add the new astpart at the end of the ast
     self->ast.parts[self->ast.length] = astpart;
     self->ast.length += 1;
     return 0;
@@ -439,6 +449,8 @@ void free_statement_left_side(StatementLeftSide *left_side) {
     free(left_side);
 }
 
+// TODO: why is memcpy not used? And dont just remove this comment, but explain
+// why
 int copy_function_signature_argument(FunctionSignatureArgument *argument,
                                      FunctionSignatureArgument *copy) {
     copy->name = NULL;
@@ -460,6 +472,7 @@ int copy_function_signature_argument(FunctionSignatureArgument *argument,
     return 0;
 }
 
+// TODO: the same as above
 int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
                                       FunctionSignatureArguments *copy) {
     copy->items = NULL;
@@ -581,8 +594,7 @@ int data_type_with_value_from_token(Parser *self, const Token *token,
     }
 }
 
-int arithmetic_part_from_token(Parser *self, Token *token,
-                               ArithmeticPart *arithmetic_part) {
+int arithmetic_part_from_token(Token *token, ArithmeticPart *arithmetic_part) {
     switch (token->type) {
     case T_DOUBLE:
         arithmetic_part->tag = ArithmeticPart_Double;
@@ -623,6 +635,15 @@ int arithmetic_part_from_token(Parser *self, Token *token,
     }
 }
 
+/**
+ * @brief Consumes the next token if it is the end of a line.
+ *
+ * The end of a line is optional, e.g. the last line of the file may not have
+ * one.
+ *
+ * @param self The parser
+ * @return 0 on success, 1 on a lexical error
+ */
 static int expect_line_end(Parser *self) {
     Token *peeked;
     if (peek_token(self, &peeked) != 0) {

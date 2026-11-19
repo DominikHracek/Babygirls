@@ -1,14 +1,37 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+/**
+ * @file function.c
+ * @brief Parser of function definitions.
+ *
+ * Parses the signature of a function, i.e. its name, parameters and return
+ * type, and its body.
+ */
+
 #include "parser.h"
 #include "scanner.h"
 #include "symtable.h"
 #include <stdlib.h>
 #include <string.h>
 
+/**
+ * @brief Checks whether a token is the end of a line.
+ *
+ * @param token The token to check
+ * @return Non-zero if the token is the end of a line
+ */
 static int is_line_end(Token *token) { return token->type == T_LF; }
 
+/**
+ * @brief Pushes a parameter into the parameters of a function signature.
+ *
+ * @param args The parameters to push into
+ * @param name Name of the parameter, owned by `args` on success, freed on
+ * failure
+ * @param data_type Data type of the parameter, which is copied
+ * @return 0 on success, 1 if memory could not be allocated
+ */
 static int push_argument(FunctionSignatureArguments *args, char *name,
                          DataType data_type) {
     FunctionSignatureArgument arg;
@@ -27,6 +50,18 @@ static int push_argument(FunctionSignatureArguments *args, char *name,
     return 0;
 }
 
+/**
+ * @brief Parses all parameters of a function signature, including the
+ * parentheses.
+ *
+ * The parameters can be spread over multiple lines and the last one can be
+ * followed by a trailing comma.
+ *
+ * @param self The parser
+ * @param args The parsed parameters, owned by the caller. On error it may be
+ * partially filled and the caller still has to free it.
+ * @return 0 on success, 1 on error
+ */
 static int parse_parameters(Parser *self, FunctionSignatureArguments *args) {
     Token open_paren;
     if (expect_token(self, T_LEFT_PAREN, &open_paren) != 0) {
@@ -115,6 +150,16 @@ static int parse_parameters(Parser *self, FunctionSignatureArguments *args) {
     return 0;
 }
 
+/**
+ * @brief Parses what follows the parameters of a function signature.
+ *
+ * That is either `: DataType =` or only `=`, in which case the function
+ * returns Unit.
+ *
+ * @param self The parser
+ * @param return_type The parsed return type
+ * @return 0 on success, 1 on error
+ */
 static int parse_return_type(Parser *self, DataType *return_type) {
     Token next;
     if (next_token(self, &next) != 0) {

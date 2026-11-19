@@ -1,19 +1,54 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+/**
+ * @file while_if_condition.c
+ * @brief Parser of bodies and expressions.
+ */
+
 #include "parser.h"
 #include "scanner.h"
 #include <stdlib.h>
 #include <string.h>
 
+/**
+ * @brief Checks whether a token is the end of a line.
+ *
+ * @param token The token to check
+ * @return Non-zero if the token is the end of a line
+ */
 static int is_line_end(Token *token) { return token->type == T_LF; }
 
+/**
+ * @brief Checks whether a token is a closing parenthesis.
+ *
+ * @param token The token to check
+ * @return Non-zero if the token is a closing parenthesis
+ */
 static int is_close_paren(Token *token) { return token->type == T_RIGHT_PAREN; }
 
+/**
+ * @brief Checks whether a token is a closing parenthesis or a comma.
+ *
+ * @param token The token to check
+ * @return Non-zero if the token is a closing parenthesis or a comma
+ */
 static int is_close_paren_or_comma(Token *token) {
     return token->type == T_RIGHT_PAREN || token->type == T_COMMA;
 }
 
+/**
+ * @brief Parses a line in a body.
+ *
+ * This does not parse much on its own. It decides, based on the first token,
+ * what kind of line it is dealing with and calls the matching parser.
+ *
+ * @param self The parser
+ * @param next The first token of the line, already consumed and still owned by
+ * the caller
+ * @param ast_part The parsed line, owned by the caller on success
+ * @return 0 on success, 1 on error
+ */
 static int parse_body_part(Parser *self, Token *next, AstPart *ast_part) {
     switch (next->type) {
     case T_INTEGER:
@@ -70,7 +105,7 @@ static int parse_body_part(Parser *self, Token *next, AstPart *ast_part) {
         case KW_var: {
             StatementBeginning statement_beginning;
             statement_beginning.tag = StatementBeginning_Mutability;
-            statement_beginning.Mutability.mutable = next->keyword == KW_var;
+            statement_beginning.Mutability.mut = next->keyword == KW_var;
             return parse_statement(self, statement_beginning, ast_part);
         }
         case KW_while:

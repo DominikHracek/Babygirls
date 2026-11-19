@@ -1,12 +1,34 @@
+/**
+ * @file if.c
+ * @brief Parser of if statements.
+ */
+
 #include "parser.h"
 #include "scanner.h"
 #include <stdio.h>
 #include <stdlib.h>
 
+/**
+ * @brief Checks whether a token is the `then` keyword.
+ *
+ * @param token The token to check
+ * @return Non-zero if the token is the `then` keyword
+ */
 static int is_then_token(Token *token) {
     return token->type == T_KEY_WORD && token->keyword == KW_then;
 }
 
+/**
+ * @brief Parses the else branch of an if statement, if there is one.
+ *
+ * An `else if` branch is stored as an `else` with an if statement inside, which
+ * means the same.
+ *
+ * @param self The parser
+ * @param else_statement The parsed branch, NULL if there is no `else`, owned by
+ * the caller otherwise
+ * @return 0 on success, 1 on error
+ */
 static int parse_else(Parser *self, Else **else_statement) {
     *else_statement = NULL;
     Token *peeked;

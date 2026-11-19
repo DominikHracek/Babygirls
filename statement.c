@@ -1,13 +1,36 @@
 // strdup for clang requirement
 #define _POSIX_C_SOURCE 200809L
 
+/**
+ * @file statement.c
+ * @brief Parser of statements.
+ */
+
 #include "parser.h"
 #include "scanner.h"
 #include <stdlib.h>
 #include <string.h>
 
+/**
+ * @brief Checks whether a token is the end of a line.
+ *
+ * @param token The token to check
+ * @return Non-zero if the token is the end of a line
+ */
 static int is_line_end(Token *token) { return token->type == T_LF; }
 
+/**
+ * @brief Parses the left side of a variable definition.
+ *
+ * That is the optional explicit data type, which cannot be `Any`, and the
+ * assignment sign `=`.
+ *
+ * @param self The parser
+ * @param mutability Non-zero for `var`, zero for `val`
+ * @param name Name of the variable, which is copied
+ * @param left_side The parsed left side, owned by the caller on success
+ * @return 0 on success, 1 on error
+ */
 static int parse_left_side_statement(Parser *self, int mutability, char *name,
                                      StatementLeftSide **left_side) {
     DataType *data_type;
@@ -43,10 +66,6 @@ static int parse_left_side_statement(Parser *self, int mutability, char *name,
     return 0;
 }
 
-// TODO: actually implement this
-// NOTE: can we just return an `AstPart`? Because Int(int) is already in AstPart
-// so the ArithmeticPart can just become yet another variant of the `ArtPart`
-// enum
 int parse_statement(Parser *self, StatementBeginning statement_beginning,
                     AstPart *ast_part) {
     StatementLeftSide *left_side;
@@ -55,9 +74,9 @@ int parse_statement(Parser *self, StatementBeginning statement_beginning,
         if (expect_token(self, T_IDENTIFIER, &name_token) != 0) {
             return 1;
         }
-        int status = parse_left_side_statement(
-            self, statement_beginning.Mutability.mutable, name_token.value,
-            &left_side);
+        int status =
+            parse_left_side_statement(self, statement_beginning.Mutability.mut,
+                                      name_token.value, &left_side);
         free_token(&name_token);
         if (status != 0) {
             return 1;

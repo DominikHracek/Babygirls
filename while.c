@@ -1,7 +1,18 @@
+/**
+ * @file while.c
+ * @brief Parser of while loops.
+ */
+
 #include "parser.h"
 #include "scanner.h"
 #include <stdlib.h>
 
+/**
+ * @brief Checks whether a token is the `do` keyword.
+ *
+ * @param token The token to check
+ * @return Non-zero if the token is the `do` keyword
+ */
 static int is_do_token(Token *token) {
     return token->type == T_KEY_WORD && token->keyword == KW_do;
 }
