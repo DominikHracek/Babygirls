@@ -22,7 +22,9 @@
  * @param token Token na kontrolu
  * @return Nenula pokud je token EOL
  */
-static int is_line_end(Token *token) { return token->type == T_LF; }
+static int is_line_end(Token *token) {
+    return token->type == T_LF || token->type == T_SEMICOLON;
+}
 
 /**
  * @brief Prida parameter funkce do vektoru parameteru
@@ -284,8 +286,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     if (peeked->type != T_LF) {
         Ast body = {.parts = NULL, .length = 0, .capacity = 0};
         ArithmeticPart right_side;
-        status = parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE,
-                                   is_line_end, &right_side);
+        status = parse_arithmetics(self, NULL, is_line_end, &right_side);
         if (status != 0) {
             free_function_signature(&signature);
             return status;

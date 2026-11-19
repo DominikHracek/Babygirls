@@ -86,8 +86,7 @@ static int parse_else(Parser *self, Else **else_statement) {
 int parse_if(Parser *self, IfStatement *if_statement) {
     int status;
     ArithmeticPart condition;
-    status = parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_then_token,
-                               &condition);
+    status = parse_arithmetics(self, NULL, is_then_token, &condition);
     if (status != 0) {
         return status;
     }

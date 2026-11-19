@@ -671,6 +671,15 @@ void debug_arithmetic_part(FILE *out, const ArithmeticPart *value, int indent) {
     case ArithmeticPart_Unit:
         fputs("Unit", out);
         break;
+    case ArithmeticPart_Not:
+        fputs("Not {\n", out);
+        pad(out, indent + 1);
+        fputs("operand: ", out);
+        debug_arithmetic_part(out, value->Not.operand, indent + 1);
+        fputs(",\n", out);
+        pad(out, indent);
+        fputc('}', out);
+        break;
     }
 }
 

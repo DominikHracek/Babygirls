@@ -21,8 +21,7 @@ static int is_do_token(Token *token) {
 int parse_while(Parser *self, AstPart *ast_part) {
     int status;
     ArithmeticPart condition;
-    status = parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_do_token,
-                               &condition);
+    status = parse_arithmetics(self, NULL, is_do_token, &condition);
     if (status != 0) {
         return status;
     }

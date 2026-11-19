@@ -194,8 +194,8 @@ static int create_builtin_function(HashTable *self, char *name,
 /**
  * @brief Creates all language built-in functions.
  *
- * These are print, readInt, readLine, readDouble, toStr, toInt, strLength,
- * subStr, ord and chr.
+ * These are print, readInt, readLine, readDouble, readBoolean, toStr,
+ * toInt, strLength, subStr, ord and chr.
  *
  * @param functions The hashtable to insert into
  * @return 0 on success, REDEFINED_SEMANTICS or INTERNAL_ERROR on error
@@ -220,6 +220,11 @@ static int prepopulate_builtin_functions(HashTable *functions) {
     }
     status = create_builtin_function(functions, "readDouble", NULL, 0,
                                      DataType_Double);
+    if (status != 0) {
+        return status;
+    }
+    status = create_builtin_function(functions, "readBoolean", NULL, 0,
+                                     DataType_Boolean);
     if (status != 0) {
         return status;
     }

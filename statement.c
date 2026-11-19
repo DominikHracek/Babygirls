@@ -18,7 +18,9 @@
  * @param token The token to check
  * @return Non-zero if the token is the end of a line
  */
-static int is_line_end(Token *token) { return token->type == T_LF; }
+static int is_line_end(Token *token) {
+    return token->type == T_LF || token->type == T_SEMICOLON;
+}
 
 /**
  * @brief Parses the left side of a variable definition.
@@ -119,8 +121,7 @@ int parse_statement(Parser *self, StatementBeginning statement_beginning,
             }
         } else {
             ArithmeticPart right_side;
-            status = parse_arithmetics(self, name, OPEN_PAREN_PRECEDENCE,
-                                       is_line_end, &right_side);
+            status = parse_arithmetics(self, name, is_line_end, &right_side);
             if (status != 0) {
                 return status;
             }
@@ -132,8 +133,7 @@ int parse_statement(Parser *self, StatementBeginning statement_beginning,
     }
 
     ArithmeticPart right_side;
-    status = parse_arithmetics(self, NULL, OPEN_PAREN_PRECEDENCE, is_line_end,
-                               &right_side);
+    status = parse_arithmetics(self, NULL, is_line_end, &right_side);
     if (status != 0) {
         free_statement_left_side(left_side);
         return status;
