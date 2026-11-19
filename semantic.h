@@ -15,4 +15,5 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
 int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *rightside_datatype);
 int statement_handling(Parser *self, AstPart statement);
 int analyze_ast(Parser *self, Ast *ast);
+static int if_all_branches_return(IfStatement *s);
 #endif
