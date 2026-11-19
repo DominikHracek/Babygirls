@@ -1,9 +1,10 @@
-// strdup for clang requirement
+// strdup pro praci s clang misto gcc
 #define _POSIX_C_SOURCE 200809L
 
 /**
  * @file while_if_condition.c
- * @brief Parser of bodies and expressions.
+ * @author Dominik Hráček <xhraced00>
+ * @brief Parser těl a výrazů
  */
 
 #include "errors.h"
@@ -13,43 +14,42 @@
 #include <string.h>
 
 /**
- * @brief Checks whether a token is the end of a line.
+ * @brief Zkontroluje, zda je token koncem řádku
  *
- * @param token The token to check
- * @return Non-zero if the token is the end of a line
+ * @param token Kontrolovaný token
+ * @return 0, pokud token není koncem řádku, jinak nenulová
  */
 static int is_line_end(Token *token) { return token->type == T_LF; }
 
 /**
- * @brief Checks whether a token is a closing parenthesis.
+ * @brief Zkontroluje, zda je token zavírací závorkou
  *
- * @param token The token to check
- * @return Non-zero if the token is a closing parenthesis
+ * @param token Kontrolovaný token
+ * @return 0, pokud token není zavírací závorkou, jinak nenulová
  */
 static int is_close_paren(Token *token) { return token->type == T_RIGHT_PAREN; }
 
 /**
- * @brief Checks whether a token is a closing parenthesis or a comma.
+ * @brief Zkontroluje, zda je token zavírací závorkou nebo čárkou
  *
- * @param token The token to check
- * @return Non-zero if the token is a closing parenthesis or a comma
+ * @param token Kontrolovaný token
+ * @return 0, pokud token není zavírací závorkou ani čárkou, jinak nenulová
  */
 static int is_close_paren_or_comma(Token *token) {
     return token->type == T_RIGHT_PAREN || token->type == T_COMMA;
 }
 
 /**
- * @brief Parses a line in a body.
+ * @brief Sestaví řádek v těle
  *
- * This does not parse much on its own. It decides, based on the first token,
- * what kind of line it is dealing with and calls the matching parser.
+ * Funkce sama o sobě mnoho nesestavuje. Na základě prvního tokenu
+ * určí, jaký typ řádku zpracovává, a zavolá odpovídající parser.
  *
- * @param self The parser
- * @param next The first token of the line, already consumed and still owned by
- * the caller
- * @param ast_part The parsed line, owned by the caller on success
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param next První token řádku
+ * @param ast_part Sestavený řádek
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 static int parse_body_part(Parser *self, Token *next, AstPart *ast_part) {
     switch (next->type) {

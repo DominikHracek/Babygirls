@@ -1,6 +1,7 @@
 /**
  * @file if.c
- * @brief Parser of if statements.
+ * @author Dominik Hráček <xhraced00>
+ * @brief Parser příkazů if.
  */
 
 #include "errors.h"
@@ -10,26 +11,25 @@
 #include <stdlib.h>
 
 /**
- * @brief Checks whether a token is the `then` keyword.
+ * @brief Zkontroluje, zda je token klíčovým slovem `then`.
  *
- * @param token The token to check
- * @return Non-zero if the token is the `then` keyword
+ * @param token Kontrolovaný token
+ * @return Nulová hodnota, pokud token není klíčovým slovem `then`,
+ * jinak nenulová
  */
 static int is_then_token(Token *token) {
     return token->type == T_KEY_WORD && token->keyword == KW_then;
 }
 
 /**
- * @brief Parses the else branch of an if statement, if there is one.
+ * @brief Sestaví else větev příkazu if, pokud existuje.
  *
- * An `else if` branch is stored as an `else` with an if statement inside, which
- * means the same.
- *
- * @param self The parser
- * @param else_statement The parsed branch, NULL if there is no `else`, owned by
- * the caller otherwise
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * Větev `else if` se ukládá jako `else` s příkazem if uvnitř *
+
+ * @param self Parser
+ * @param else_statement Sestavená větev nebo NULL pokud `else` neexistuje
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 static int parse_else(Parser *self, Else **else_statement) {
     int status;

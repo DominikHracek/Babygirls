@@ -1,16 +1,10 @@
 /**
  * @file parser.h
  * @author Dominik Hráček <xhraced00>
- * @brief Parser data structures and declarations of all parser functions.
+ * @brief Datové struktury parseru a deklarace všech funkcí parseru.
  *
- * The parser reads tokens from the scanner and builds an abstract syntax tree
- * (AST) out of them.
- *
- * Enums with data are represented as tagged unions: a struct holding a `tag`
- * and an anonymous union, of which only the member named after the tag is in
- * use. This makes it easy to know which variant is currently stored.
- *
- * Functions that can fail return an int: 0 on success, 1 on error.
+ * Parser čte tokeny ze scanneru a sestavuje z nich abstraktní
+ * syntaktický strom (AST).
  */
 
 #ifndef PARSER_H
@@ -25,149 +19,151 @@ typedef struct VariableDataType VariableDataType;
 typedef struct ArithmeticPart ArithmeticPart;
 
 /**
- * @brief Data type of a variable or a parameter, without knowing its value.
+ * @brief Datový typ proměnné nebo parametru, bez znalosti její hodnoty.
  */
 typedef enum {
-    DataType_Any,     /**< Catch-all, every data type matches it */
-    DataType_Int,     /**< Integer */
-    DataType_String,  /**< String */
-    DataType_Double,  /**< Floating point number */
-    DataType_Boolean, /**< Boolean */
-    DataType_Unit,    /**< Data type of a function that returns no value */
+    DataType_Any, /**< Libovolný typ, každý datový typ se na něj může převést */
+    DataType_Int, /**< Celé číslo */
+    DataType_String,  /**< Řetězec */
+    DataType_Double,  /**< Číslo s plovoucí čárkou */
+    DataType_Boolean, /**< Boolovská hodnota */
+    DataType_Unit,    /**< Datový typ funkce, která nevrací žádnou hodnotu */
 } DataType;
 
 /**
- * @brief A parameter in a function signature.
+ * @brief Parametr v signature funkce.
  *
- * `x: Int` in a function signature is parsed as `name == "x"` and
+ * `x: Int` v podpisu funkce se sestaví jako `name == "x"` a
  * `*data_type == DataType_Int`.
  */
 typedef struct {
-    char *name;          /**< Name of the parameter, NULL for built-ins */
-    DataType *data_type; /**< Heap allocated data type of the parameter */
+    char *name;          /**< Název parametru, NULL pro vestavěné funkce */
+    DataType *data_type; /**< Datový typ parametru alokovaný na heapu */
 } FunctionSignatureArgument;
 
 /**
- * @brief A dynamic array of all parameters of a function signature.
+ * @brief Dynamické pole všech parametrů signature funkce.
  *
- * It holds `length` items and has room for `capacity` items. The capacity is 8
- * after the first push and doubles every time the array is full.
+ * Obsahuje `length` položek a má místo pro `capacity` položek.
+ * Kapacita je 8 po první vložce a zdvojnásobí se pokaždé,
+ * když je pole plné.
  */
 typedef struct {
-    FunctionSignatureArgument *items; /**< The parameters */
-    int length;                       /**< Number of stored parameters */
-    int capacity;                     /**< Number of parameters that fit */
+    FunctionSignatureArgument *items; /**< Parametry */
+    int length;                       /**< Počet uložených parametrů */
+    int capacity;                     /**< Počet parametrů, které se vejdou */
 } FunctionSignatureArguments;
 
 /**
- * @brief A function signature.
+ * @brief Signature funkce.
  *
- * It holds whether the function is `@main`, its name, its parameters and its
- * return type.
+ * Obsahuje, zda je funkce `@main`, její název, její parametry
+ * a její return typ.
  */
 typedef struct {
-    int is_main;                     /**< Non-zero for the `@main` function */
-    char *name;                      /**< Name of the function */
-    FunctionSignatureArguments args; /**< Parameters of the function */
-    DataType return_type;            /**< Data type the function returns */
+    int is_main;                     /**< Nenulová hodnota pro funkci `@main` */
+    char *name;                      /**< Název funkce */
+    FunctionSignatureArguments args; /**< Parametry funkce */
+    DataType return_type;            /**< Datový typ, který funkce vrací */
 } FunctionSignature;
 
 /**
- * @brief An argument in a function call.
+ * @brief Argument v volání funkce.
  *
- * When the argument is a bare identifier, e.g. `x` in `print(x)`, `name` holds
- * the identifier and `data_type` is NULL, because the data type of a variable
- * is not known during syntactic analysis, only during semantic analysis.
- * Otherwise, e.g. `"arg"` in `print("arg")`, `name` is NULL and `data_type`
- * holds the parsed expression.
+ * Pokud je argument identifikátor, např. `x` v `print(x)`,
+ * `name` obsahuje identifikátor a `data_type` je NULL, protože
+ * datový typ proměnné není známý při syntaktické analýze,
+ * pouze při sémantické analýze. Jinak, např. `"arg"` v
+ * `print("arg")`, `name` je NULL a `data_type` obsahuje
+ * sestavený výraz.
  */
 typedef struct {
-    char *name;                /**< Passed identifier, or NULL */
-    ArithmeticPart *data_type; /**< Passed expression, or NULL */
+    char *name;                /**< Identifikátor, nebo NULL */
+    ArithmeticPart *data_type; /**< Výraz, nebo NULL */
 } FunctionCallArgument;
 
 /**
- * @brief A dynamic array of all arguments of a function call.
+ * @brief Dynamické pole všech argumentů volání funkce.
  *
- * It grows like FunctionSignatureArguments.
+ * Roste stejně jako FunctionSignatureArguments.
  */
 typedef struct {
-    FunctionCallArgument *items; /**< The arguments */
-    int length;                  /**< Number of stored arguments */
-    int capacity;                /**< Number of arguments that fit */
+    FunctionCallArgument *items; /**< Argumenty */
+    int length;                  /**< Počet uložených argumentů */
+    int capacity;                /**< Počet argumentů, které se vejdou */
 } FunctionCallArguments;
 
 /**
- * @brief The symbol table with all variable and function names.
+ * @brief Symbolová tabulka se všemi názvy proměnných a funkcí.
  */
 typedef struct Symtable Symtable;
 
 typedef struct AstPart AstPart;
 
 /**
- * @brief A dynamic array of AstPart, i.e. the whole AST or a body of a
- * function, an if, an else or a while loop.
+ * @brief Dynamické pole AstPart, tj. celý AST nebo tělo funkce,
+ * příkazu if, else nebo while.
  *
- * It holds `length` parts and has room for `capacity` parts. The capacity is 8
- * after the first push and doubles every time the array is full.
+ * Obsahuje `length` částí a má místo pro `capacity` částí.
+ * Kapacita je 8 po první vložce a zdvojnásobí se pokaždé,
+ * když je pole plné.
  */
 typedef struct {
-    AstPart *parts; /**< The parts */
-    int length;     /**< Number of stored parts */
-    int capacity;   /**< Number of parts that fit */
+    AstPart *parts; /**< Části */
+    int length;     /**< Počet uložených částí */
+    int capacity;   /**< Počet částí, které se vejdou */
 } Ast;
 
 /**
- * @brief Precedence of an opening parenthesis.
+ * @brief Priorita otevírací závorky.
  *
- * It is bigger than the precedence of any operation, so nothing can end an
- * expression that is parsed with it, except for its breaking token.
+ * Je větší než priorita jakékoliv operace, takže výraz sestavený
+ * s jejím použitím může ukončit pouze její ukončovací token.
  */
 #define OPEN_PAREN_PRECEDENCE (255)
 
 /**
- * @brief The state of the parser while the source code is being parsed.
+ * @brief Stav parseru během sestavování zdrojového kódu.
  *
- * The parser advances the scanner as it parses and owns the symtable. Only
- * function signatures are inserted into the symtable during parsing. This
- * allows indirect recursion, where A calls B and B calls A: one of them is
- * necessarily lower in the source code, so both have to be known before the
- * semantic analysis.
+ * Parser posouvá scanner dále. Do symbolové tabulky se během sestavování
+ * vkládají pouze podpisy funkcí. To umožňuje nepřímou rekurzi, kde A volá B a B
+ * volá A: jedna z nich musí být nutně níže ve zdrojovém kódu,
+ * takže obě musí být známé před sémantickou analýzou.
  */
 typedef struct {
-    Ast ast;            /**< The AST built so far */
-    Token peeked;       /**< The token read by peek_token() */
-    int peeked_status;  /**< Scanner status of the peeked token */
-    int has_peeked;     /**< Non-zero if a token is peeked */
-    short indent;       /**< Current indentation level */
-    Symtable *symtable; /**< Symbol table with all found names */
-    short main_found;   /**< Number of `@main` functions found */
+    Ast ast;            /**< AST sestavený dosud */
+    Token peeked;       /**< Token přečtený funkcí peek_token() */
+    int peeked_status;  /**< Stav scanneru pro nahlédnutý token */
+    int has_peeked;     /**< Nenulová hodnota, pokud byl peek_token() použit */
+    short indent;       /**< Aktuální úroveň odsazení */
+    Symtable *symtable; /**< Symbolová tabulka se všemi nalezenými názvy */
+    short main_found;   /**< Počet nalezených funkcí `@main` */
 } Parser;
 
 /**
- * @brief What a statement begins with.
+ * @brief Čím začíná příkaz.
  */
 typedef enum {
-    StatementBeginning_Identifier, /**< An identifier, not a definition */
-    StatementBeginning_Mutability, /**< The `var` or `val` keyword */
+    StatementBeginning_Identifier, /**< Identifikátor, ne definice */
+    StatementBeginning_Mutability, /**< Klíčové slovo `var` nebo `val` */
 } StatementBeginningTag;
 
 /**
- * @brief The beginning of a statement and its information.
+ * @brief Začátek příkazu a jeho informace.
  *
- * A statement begins either with an identifier, i.e. it is the assignment to
- * a variable or a function call, or with `var`/`val`, i.e. it defines a
- * variable.
+ * Příkaz začíná buď identifikátorem, tj. je to přiřazení do proměnné
+ * nebo volání funkce, nebo klíčovým slovem `var`/`val`, tj. definuje
+ * proměnnou.
  */
 typedef struct {
-    StatementBeginningTag tag; /**< Which member of the union is in use */
+    StatementBeginningTag tag; /**< Který člen union je použit */
     union {
-        /** The name used by the identifier */
+        /** Název identifikátoru */
         struct {
             char *name;
         } Identifier;
 
-        /** The mutability specified: non-zero for `var`, zero for `val` */
+        /** Mutabilita: nenulová pro `var`, nulová pro `val` */
         struct {
             int mut;
         } Mutability;
@@ -175,41 +171,41 @@ typedef struct {
 } StatementBeginning;
 
 /**
- * @brief Tag of DataTypeWithValue.
+ * @brief Tag pro DataTypeWithValue.
  */
 typedef enum {
-    DataTypeWithValue_Int,     /**< Integer */
-    DataTypeWithValue_String,  /**< String */
-    DataTypeWithValue_Double,  /**< Floating point number */
-    DataTypeWithValue_Boolean, /**< Boolean */
-    DataTypeWithValue_Unit,    /**< Unit, which has no value */
+    DataTypeWithValue_Int,     /**< Celé číslo */
+    DataTypeWithValue_String,  /**< Řetězec */
+    DataTypeWithValue_Double,  /**< Číslo s plovoucí čárkou */
+    DataTypeWithValue_Boolean, /**< Boolovská hodnota */
+    DataTypeWithValue_Unit,    /**< Unit, který nemá žádnou hodnotu */
 } DataTypeWithValueTag;
 
 /**
- * @brief A data type together with its value.
+ * @brief Datový typ spolu s jeho hodnotou.
  *
- * This is the same as DataType, but the value is known at compile time, e.g.
- * in `var x: Int = 4`.
+ * Toto je totéž jako DataType, ale hodnota je známá v době kompilace,
+ * např. v `var x: Int = 4`.
  */
 typedef struct {
-    DataTypeWithValueTag tag; /**< Which member of the union is in use */
+    DataTypeWithValueTag tag; /**< Který člen union je v užití */
     union {
-        /** Integer value */
+        /** Hodnota celého čísla */
         struct {
             int value;
         } Int;
 
-        /** Heap allocated string value */
+        /** Řetězec alokovaný v heapu */
         struct {
             char *value;
         } String;
 
-        /** Floating point value */
+        /** Hodnota čísla s plovoucí řádovou částí */
         struct {
             float value;
         } Double;
 
-        /** Boolean value, non-zero for true */
+        /** Boolovská hodnota, nenulová pro true */
         struct {
             int value;
         } Boolean;
@@ -217,27 +213,27 @@ typedef struct {
 } DataTypeWithValue;
 
 /**
- * @brief Tag of VariableDataType.
+ * @brief Tag pro VariableDataType.
  */
 typedef enum {
-    Known,   /**< The value is known during compilation */
-    Unknown, /**< Only the data type is known during compilation */
+    Known,   /**< Hodnota je známá v době kompilace */
+    Unknown, /**< V době kompilace je znám pouze datový typ */
 } VariableDataTypeTag;
 
 /**
- * @brief Whether the data type of a variable is known together with its value
- * during compilation, or only the data type is.
+ * @brief Zda je datový typ proměnné známý spolu s jeho hodnotou
+ * v době kompilace, nebo zda je znám pouze datový typ.
  */
 struct VariableDataType {
-    VariableDataTypeTag tag; /**< Which member of the union is in use */
+    VariableDataTypeTag tag; /**< Který člen union je v užití */
     union {
-        DataTypeWithValue Known; /**< Data type and its value */
-        DataType Unknown;        /**< Data type only */
+        DataTypeWithValue Known; /**< Datový typ a jeho hodnota */
+        DataType Unknown;        /**< Pouze datový typ */
     };
 };
 
 /**
- * @brief An arithmetic, relational or logical operation.
+ * @brief Aritmetická, vztahová nebo logická operace.
  */
 typedef enum {
     Operation_Addition,
@@ -255,100 +251,103 @@ typedef enum {
 } Operation;
 
 /**
- * @brief Tag of ArithmeticPart.
+ * @brief Tag pro ArithmeticPart.
  */
 typedef enum {
-    ArithmeticPart_Operation,    /**< An operation on two expressions */
-    ArithmeticPart_Int,          /**< An integer */
-    ArithmeticPart_Double,       /**< A floating point number */
-    ArithmeticPart_String,       /**< A string */
-    ArithmeticPart_Boolean,      /**< A boolean */
-    ArithmeticPart_Identifier,   /**< A variable name */
-    ArithmeticPart_FunctionCall, /**< A function call with arguments */
-    ArithmeticPart_Unit,         /**< A unit */
+    ArithmeticPart_Operation,    /**< Operace na dvou výrazech */
+    ArithmeticPart_Int,          /**< Celé číslo */
+    ArithmeticPart_Double,       /**< Číslo s plovoucí řádovou částí */
+    ArithmeticPart_String,       /**< Řetězec */
+    ArithmeticPart_Boolean,      /**< Boolovská hodnota */
+    ArithmeticPart_Identifier,   /**< Název proměnné */
+    ArithmeticPart_FunctionCall, /**< Volání funkce s argumenty */
+    ArithmeticPart_Unit,         /**< Unit */
 } ArithmeticPartTag;
 
 /**
- * @brief An expression with the value associated with it.
+ * @brief Výraz spolu s jeho hodnotou.
  *
- * An expression is a literal, an identifier, a function call or an operation
- * on two other expressions. Once an expression is fully parsed, it is a single
- * nested ArithmeticPart.
+ * Výrazem je literál, identifikátor, volání funkce nebo operace
+ * na dvou jiných výrazech. Jakmile je výraz zcela sestaven,
+ * je to jeden vnořený ArithmeticPart.
  */
 struct ArithmeticPart {
-    ArithmeticPartTag tag; /**< Which member of the union is in use */
+    ArithmeticPartTag tag; /**< Který člen union je v užití */
     union {
         /**
-         * An operation on two other expressions
+         * Operace na dvou jiných výrazech
          *
-         * Both sides are heap allocated, because they can be operations too.
+         * Obě strany jsou alokovány v heapu, protože mohou být
+         * operacemi také.
          */
         struct {
-            Operation operation;        /**< What is to be performed */
-            ArithmeticPart *left_side;  /**< The left side of the operation */
-            ArithmeticPart *right_side; /**< The right side of the operation */
+            Operation operation;        /**< Co má být provedeno */
+            ArithmeticPart *left_side;  /**< Levá strana operace */
+            ArithmeticPart *right_side; /**< Pravá strana operace */
         } Operation;
 
-        /** Integer value */
+        /** Hodnota celého čísla */
         struct {
             int value;
         } Int;
 
-        /** Floating point value */
+        /** Hodnota čísla s plovoucí řádovou částí */
         struct {
             float value;
         } Double;
 
-        /** Heap allocated string value */
+        /** Řetězec alokovaný v heapu */
         struct {
             char *value;
         } String;
 
-        /** Boolean value, non-zero for true */
+        /** Boolovská hodnota, nenulová pro true */
         struct {
             int value;
         } Boolean;
 
-        /** Name of a variable or a function */
+        /** Název proměnné nebo funkce */
         struct {
             char *name;
         } Identifier;
 
-        /** A call of the function `name` */
+        /** Volání funkce `name` */
         struct {
-            char *name;                      /**< Name of the function */
-            FunctionCallArguments arguments; /**< Arguments of the call */
+            char *name;                      /**< Název funkce */
+            FunctionCallArguments arguments; /**< Argumenty volání */
         } FunctionCall;
     };
 };
 
 /**
- * @brief Tag of StatementLeftSide.
+ * @brief Tag pro StatementLeftSide.
  */
 typedef enum {
-    StatementLeftSide_VariableDefinition, /**< Starts with `var` or `val` */
-    StatementLeftSide_Identifier,         /**< An already defined variable */
+    StatementLeftSide_VariableDefinition, /**< Začíná klíčovým slovem `var` nebo
+                                             `val` */
+    StatementLeftSide_Identifier,         /**< Již definovaná proměnná */
 } StatementLeftSideTag;
 
 /**
- * @brief The left side of a statement.
+ * @brief Levá strana příkazu.
  *
- * That is everything on the left of the assignment sign `=`. A statement has
- * either no left side, as an implicit return of a function, or one of these.
+ * Jde o vše vlevo od znaku přiřazení `=`. Příkaz nemá žádnou levou stranu,
+ * jako je implicitní návrat funkce, nebo má jednu z těchto.
  */
 typedef struct {
-    StatementLeftSideTag tag; /**< Which member of the union is in use */
+    StatementLeftSideTag tag; /**< Který člen union je v užití */
     union {
-        /** A definition of a variable */
+        /** Definice proměnné */
         struct {
-            char *name;          /**< Name of the variable */
-            DataType *data_type; /**< Explicit data type, or NULL if none */
-            int mutability;      /**< Non-zero for `var`, zero for `val` */
+            char *name; /**< Název proměnné */
+            DataType *
+                data_type; /**< Explicitní datový typ, nebo NULL, pokud žádný */
+            int mutability; /**< Nenulová pro `var`, nulová pro `val` */
         } VariableDefinition;
 
-        /** An assignment to an already defined variable */
+        /** Přiřazení do již definované proměnné */
         struct {
-            char *name; /**< Name of the variable */
+            char *name; /**< Název proměnné */
         } Identifier;
     };
 } StatementLeftSide;
@@ -358,88 +357,88 @@ typedef struct IfStatement IfStatement;
 typedef struct Else Else;
 
 /**
- * @brief Tag of Else.
+ * @brief Tag pro Else.
  */
 typedef enum {
-    Else_Else_Statement, /**< A final `else` */
-    Else_ElseIf,         /**< An `else if`, i.e. an `else` with an if inside */
+    Else_Else_Statement, /**< Závěrečné `else` */
+    Else_ElseIf,         /**< `else if`, tj. `else` s if uvnitř */
 } ElseTag;
 
 /**
- * @brief An if statement with its condition, body and optional else branch.
+ * @brief Příkaz if s podmínkou, tělem a volitelnou větvi else.
  */
 struct IfStatement {
-    AstPart *condition;   /**< Heap allocated condition of the if */
-    Ast body;             /**< Body executed when the condition is true */
-    Else *else_statement; /**< The else branch, NULL if there is none */
+    AstPart *condition;   /**< Podmínka if alokovaná v heapu */
+    Ast body;             /**< Tělo provedené, když je podmínka pravdivá */
+    Else *else_statement; /**< Větev else, NULL, pokud neexistuje */
 };
 
 /**
- * @brief The else branch of an if statement, either `else` or `else if`.
+ * @brief Větev else příkazu if, buď `else` nebo `else if`.
  */
 struct Else {
-    ElseTag tag; /**< Which member of the union is in use */
+    ElseTag tag; /**< Který člen union je v užití */
     union {
-        /** A final `else` with its body */
+        /** Závěrečné `else` s jeho tělem */
         struct {
             Ast body;
         } Else_Statement;
 
-        /** An `else if`, stored as the if statement it contains */
+        /** `else if`, uloženo jako příkaz if, který obsahuje */
         IfStatement *ElseIf;
     };
 };
 
 /**
- * @brief Tag of AstPart.
+ * @brief Tag pro AstPart.
  */
 typedef enum {
-    Function,   /**< A function definition */
-    Import,     /**< An import */
-    If,         /**< An if statement */
-    While,      /**< A while loop */
-    Statement,  /**< A statement */
-    Arithmetic, /**< An expression, e.g. the condition of an if or a while, or
-                   the right side of a statement */
-    Return,     /**< A return statement */
+    Function,   /**< Definice funkce */
+    Import,     /**< Import */
+    If,         /**< Příkaz if */
+    While,      /**< Smyčka while */
+    Statement,  /**< Příkaz */
+    Arithmetic, /**< Výraz, např. podmínka if nebo while, nebo
+                   pravá strana příkazu */
+    Return,     /**< Příkaz return */
 } AstPartTag;
 
 /**
- * @brief A part of the AST: a function, an import, an if, a while loop, etc.
+ * @brief Část AST: funkce, import, if, smyčka while atd.
  */
 struct AstPart {
-    AstPartTag tag; /**< Which member of the union is in use */
+    AstPartTag tag; /**< Který člen union je v užití */
     union {
-        /** A function with its signature and body */
+        /** Funkce s jejím podpisem a tělem */
         struct {
-            FunctionSignature signature; /**< Signature of the function */
-            Ast body;                    /**< Body of the function */
+            FunctionSignature signature; /**< Podpis funkce */
+            Ast body;                    /**< Tělo funkce */
         } Function;
 
-        /** An import of the module `name` */
+        /** Import modulu `name` */
         struct {
             char *name;
         } Import;
 
-        /** An if statement */
+        /** Příkaz if */
         IfStatement If;
 
-        /** A while loop with its condition and body */
+        /** Smyčka while s podmínkou a tělem */
         struct {
-            AstPart *condition; /**< Heap allocated condition of the loop */
-            Ast body;           /**< Body executed while the condition holds */
+            AstPart *condition; /**< Podmínka smyčky alokovaná v heapu */
+            Ast body;           /**< Tělo provedené, dokud podmínka platí */
         } While;
 
-        /** A statement, e.g. a variable definition, an assignment or a call */
+        /** Příkaz, např. definice proměnné, přiřazení nebo volání */
         struct {
-            StatementLeftSide *left_side; /**< Left side, or NULL */
-            ArithmeticPart right_side;    /**< Right side, the expression */
+            StatementLeftSide *left_side; /**< Levá strana, nebo NULL */
+            ArithmeticPart right_side;    /**< Pravá strana, výraz */
         } Statement;
 
-        /** An expression */
+        /** Výraz */
         ArithmeticPart Arithmetic;
 
-        /** A return statement with the returned expression */
+        /** Příkaz return s vraceným výrazem */
         struct {
             ArithmeticPart expression;
         } Return;
@@ -447,364 +446,364 @@ struct AstPart {
 };
 
 /**
- * @brief Parses the whole source code from the scanner.
+ * @brief Sestaví celý zdrojový kód ze scanneru.
  *
- * The source code is expected to be exactly one import followed by any number
- * of function definitions until the end of the file. The import is only
- * checked to have a valid form, its name is not validated here.
+ * Zdrojový kód má být přesně jeden import následovaný libovolným počtem
+ * definic funkcí až do konce souboru. Import se pouze zkontroluje,
+ * zda má platnou formu, jeho název se zde nevaliduje.
  *
- * @param self The parser, the resulting AST is stored in its `ast` field
- * @return 0 on success, otherwise the code of the first error found:
- * LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR, REDEFINED_SEMANTICS or
- * INTERNAL_ERROR
+ * @param self Parser, výsledné AST je uloženo v jeho poli `ast`
+ * @return 0 při úspěchu, jinak kód první nalezené chyby:
+ * LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR, REDEFINED_SEMANTICS
+ * nebo INTERNAL_ERROR
  */
 int parse(Parser *self);
 
 /**
- * @brief Frees the parser and everything in it.
+ * @brief Uvolní parser a vše v něm.
  *
- * This frees the AST recursively, the symtable and the peeked token, if any.
+ * To uvolní AST rekurzivně, symbolovou tabulku a nahlédnutý token,
+ * pokud existuje.
  *
- * @param self The parser to free
+ * @param self Parser k uvolnění
  */
 void free_parser(Parser *self);
 
 /**
- * @brief Pushes an AstPart into the main AST, i.e. an import or a function.
+ * @brief Přidá AstPart do hlavního AST, tj. import nebo funkci.
  *
- * @param self The parser whose AST is pushed into
- * @param astpart The part to push, owned by the AST on success
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param self Parser, do jehož AST se přidává
+ * @param astpart Část k přidání, při úspěchu vlastněná AST
+ * @return 0 při úspěchu, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int ast_push(Parser *self, AstPart astpart);
 
 /**
- * @brief Pushes an AstPart into an Ast.
+ * @brief Přidá AstPart do Ast.
  *
- * This is the same as ast_push(), but it works with any Ast, e.g. the body of
- * a function, an if or a while, whereas ast_push() is used solely for the main
- * AST.
+ * Toto je totéž jako ast_push(), ale funguje s libovolným Ast,
+ * např. tělem funkce, if nebo while, zatímco ast_push() se používá
+ * výhradně pro hlavní AST.
  *
- * @param ast The Ast to push into
- * @param ast_part The part to push, owned by the Ast on success
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param ast Ast, do kterého se přidává
+ * @param ast_part Část k přidání, při úspěchu vlastněná Ast
+ * @return 0 při úspěchu, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int ast_vec_push(Ast *ast, AstPart ast_part);
 
 /**
- * @brief Initializes the parser.
+ * @brief Inicializuje parser.
  *
- * It preallocates room for 8 AstParts, resets the state and creates the
- * symtable with the built-in functions.
+ * Předem alokuje místo pro 8 AstPartů, resetuje stav a vytvoří
+ * symbolovou tabulku s vestavěnými funkcemi.
  *
- * @param self The parser to initialize
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param self Parser k inicializaci
+ * @return 0 při úspěchu, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int init_parser(Parser *self);
 
 /**
- * @brief Returns the next token from the scanner.
+ * @brief Vrátí další token ze scanneru.
  *
- * If a token was peeked, it is returned without advancing the scanner,
- * otherwise the scanner is advanced.
+ * Pokud byl token nahlédnut, je vrácen bez posunutí scanneru,
+ * jinak se scanner posune.
  *
- * @param self The parser
- * @param token The next token, owned by the caller who has to free it with
- * free_token()
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR on a lexical error
+ * @param self Parser
+ * @param token Další token, vlastněný volajícím kódem, který ho musí
+ * uvolnit pomocí free_token()
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR při lexikální chybě
  */
 int next_token(Parser *self, Token *token);
 
 /**
- * @brief Peeks the next token from the scanner without consuming it.
+ * @brief Nahlédne další token ze scanneru bez jeho spotřebování.
  *
- * The scanner is advanced and the token is kept as peeked, so the next call of
- * next_token() or peek_token() returns it again without advancing the scanner.
+ * Scanner se posune a token se uloží jako nahlédnutý, takže další volání
+ * next_token() nebo peek_token() ho vrátí znovu bez posunutí scanneru.
  *
- * @param self The parser
- * @param token Pointer to the peeked token, owned by the parser, so it must not
- * be freed and may only be used until the next call of next_token()
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR on a lexical error
+ * @param self Parser
+ * @param token Ukazatel na nahlédnutý token, vlastněný parserem, takže ho
+ * nelze uvolnit a lze ho použít pouze do dalšího volání next_token()
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR při lexikální chybě
  */
 int peek_token(Parser *self, Token **token);
 
 /**
- * @brief Compares two operations by how strongly they bind.
+ * @brief Porovná dvě operace podle síly vazby.
  *
- * - Multiplication and division bind stronger than addition and subtraction,
- *   so `a * b + c` is `(a * b) + c`.
- * - Relational operators bind stronger than equality ones, equality binds
- *   stronger than `&&` and `&&` binds stronger than `||`, so `a && b || c` is
- *   `(a && b) || c`.
- * - Operations of the same kind are compared as equal.
+ * - Násobení a dělení se váží silněji než sčítání a odčítání,
+ *   takže `a * b + c` je `(a * b) + c`.
+ * - Vztahové operátory se váží silněji než rovnostní, rovnost se váží
+ *   silněji než `&&` a `&&` se váží silněji než `||`, takže
+ *   `a && b || c` je `(a && b) || c`.
+ * - Operace stejného druhu se porovnávají jako rovné.
  *
- * @param operation The operation to compare
- * @param other The operation to compare it with
- * @return 1 if `operation` binds weaker than `other`, 0 if both bind equally
- * and -1 if `operation` binds stronger than `other`
+ * @param operation Operace k porovnání
+ * @param other Operace, se kterou se porovnává
+ * @return 1, pokud se `operation` váží slaběji než `other`, 0, pokud se
+ * obě váží stejně, a -1, pokud se `operation` váží silněji než `other`
  */
 int operation_compare(Operation operation, Operation other);
 
 /**
- * @brief Converts a token into an Operation.
+ * @brief Převádí token na Operation.
  *
- * @param token The token to convert
- * @param operation The resulting operation
- * @return 0 on success, SYNTACTIC_ANALYSIS_ERROR if the token is not an
- * operator
+ * @param token Token k převodu
+ * @param operation Výsledná operace
+ * @return 0 při úspěchu, SYNTACTIC_ANALYSIS_ERROR, pokud token není
+ * operátorem
  */
 int operation_from_token(const Token *token, Operation *operation);
 
 /**
- * @brief Returns the numerical precedence of an operation.
+ * @brief Vrátí číselnou prioritu operace.
  *
- * The lower the number, the stronger the operation binds. The values are based
- * on https://en.wikipedia.org/wiki/Order_of_operations#Programming_languages
+ * Čím nižší číslo, tím silněji se operace váže. Hodnoty jsou založeny
+ * na https://en.wikipedia.org/wiki/Order_of_operations#Programming_languages
  *
- * @param operation The operation
- * @return The precedence of the operation
+ * @param operation Operace
+ * @return Priorita operace
  */
 short precedence_from_operation(Operation operation);
 
 /**
- * @brief Converts a token into a data type.
+ * @brief Převádí token na datový typ.
  *
- * The conversion is based on the keyword of the token. `Any` is not a keyword,
- * so it is recognized by the text of an identifier.
+ * Převod je založen na klíčovém slovu tokenu. `Any` není klíčové slovo,
+ * takže se rozpozná podle textu identifikátoru.
  *
- * @param token The token to convert
- * @param data_type The resulting data type
- * @return 0 on success, SYNTACTIC_ANALYSIS_ERROR if the token is not a data
- * type
+ * @param token Token k převodu
+ * @param data_type Výsledný datový typ
+ * @return 0 při úspěchu, SYNTACTIC_ANALYSIS_ERROR, pokud token není
+ * datovým typem
  */
 int data_type_from_token(const Token *token, DataType *data_type);
 
 /**
- * @brief Pushes a parameter into the parameters of a function signature.
+ * @brief Přidá parametr do parametrů podpisu funkce.
  *
- * @param self The parameters to push into
- * @param argument The parameter to push, owned by `self` on success
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param self Parametry, do kterých se přidává
+ * @param argument Parametr k přidání, při úspěchu vlastněný `self`
+ * @return 0 při úspěchu, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int function_signature_arguments_push(FunctionSignatureArguments *self,
                                       FunctionSignatureArgument argument);
 
 /**
- * @brief Pushes an argument into the arguments of a function call.
+ * @brief Přidá argument do argumentů volání funkce.
  *
- * @param self The arguments to push into
- * @param argument The argument to push, owned by `self` on success
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param self Argumenty, do kterých se přidává
+ * @param argument Argument k přidání, při úspěchu vlastněný `self`
+ * @return 0 při úspěchu, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int function_call_arguments_push(FunctionCallArguments *self,
                                  FunctionCallArgument argument);
 
 /**
- * @brief Frees all AstParts in an Ast and its array.
+ * @brief Uvolní všechny AstParty v Ast a jeho pole.
  *
- * @param ast The Ast to free, the struct itself is not freed
+ * @param ast Ast k uvolnění, samotná struktura se neuvolňuje
  */
 void free_ast_vec(Ast *ast);
 
 /**
- * @brief Frees the contents of an AstPart.
+ * @brief Uvolní obsah AstPart.
  *
- * Bodies of functions, ifs and whiles are freed recursively.
+ * Těla funkcí, if a while se uvolňují rekurzivně.
  *
- * @param ast_part The part to free, the struct itself is not freed
+ * @param ast_part Část k uvolnění, samotná struktura se neuvolňuje
  */
 void free_ast_part(AstPart *ast_part);
 
 /**
- * @brief Frees the contents of an IfStatement, including its else branch.
+ * @brief Uvolní obsah IfStatement, včetně větve else.
  *
- * @param if_statement The if statement to free, the struct itself is not freed
+ * @param if_statement Příkaz if k uvolnění, samotná struktura se neuvolňuje
  */
 void free_if(IfStatement *if_statement);
 
 /**
- * @brief Frees an Else branch, including the struct itself.
+ * @brief Uvolní větev else, včetně samotné struktury.
  *
- * @param else_statement The else branch to free
+ * @param else_statement Větev else k uvolnění
  */
 void free_else(Else *else_statement);
 
 /**
- * @brief Frees the contents of an ArithmeticPart.
+ * @brief Uvolní obsah ArithmeticPart.
  *
- * Both sides of an operation are freed recursively.
+ * Obě strany operace se uvolňují rekurzivně.
  *
- * @param arithmetic_part The expression to free, the struct itself is not
- * freed
+ * @param arithmetic_part Výraz k uvolnění, samotná struktura se neuvolňuje
  */
 void free_arithmetic_part(ArithmeticPart *arithmetic_part);
 
 /**
- * @brief Frees all parameters of a function signature and their array.
+ * @brief Uvolní všechny parametry podpisu funkce a jejich pole.
  *
- * @param arguments The parameters to free, the struct itself is not freed
+ * @param arguments Parametry k uvolnění, samotná struktura se neuvolňuje
  */
 void free_function_signature_arguments(FunctionSignatureArguments *arguments);
 
 /**
- * @brief Frees all arguments of a function call and their array.
+ * @brief Uvolní všechny argumenty volání funkce a jejich pole.
  *
- * @param arguments The arguments to free, the struct itself is not freed
+ * @param arguments Argumenty k uvolnění, samotná struktura se neuvolňuje
  */
 void free_function_call_arguments(FunctionCallArguments *arguments);
 
 /**
- * @brief Frees the left side of a statement, including the struct itself.
+ * @brief Uvolní levou stranu příkazu, včetně samotné struktury.
  *
- * This frees the name and the data type of a variable definition, or the name
- * of an identifier.
+ * To uvolní název a datový typ definice proměnné, nebo název
+ * identifikátoru.
  *
- * @param left_side The left side to free
+ * @param left_side Levá strana k uvolnění
  */
 void free_statement_left_side(StatementLeftSide *left_side);
 
 /**
- * @brief Makes a deep copy of a function signature parameter.
+ * @brief Vytvoří hlubokou kopii parametru podpisu funkce.
  *
- * @param argument The parameter to copy
- * @param copy The copy, owned by the caller
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param argument Parametr ke zkopírování
+ * @param copy Kopie, vlastněná volajícím kódem
+ * @return 0 při úspěchu, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int copy_function_signature_argument(FunctionSignatureArgument *argument,
                                      FunctionSignatureArgument *copy);
 
 /**
- * @brief Makes a deep copy of all parameters of a function signature.
+ * @brief Vytvoří hlubokou kopii všech parametrů podpisu funkce.
  *
- * @param arguments The parameters to copy
- * @param copy The copy, owned by the caller
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param arguments Parametry ke zkopírování
+ * @param copy Kopie, vlastněná volajícím kódem
+ * @return 0 při úspěchu, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
                                       FunctionSignatureArguments *copy);
 
 /**
- * @brief Frees the name and the parameters of a function signature.
+ * @brief Uvolní název a parametry podpisu funkce.
  *
- * @param signature The signature to free, the struct itself is not freed
+ * @param signature Podpis k uvolnění, samotná struktura se neuvolňuje
  */
 void free_function_signature(FunctionSignature *signature);
 
 /**
- * @brief Parses a function.
+ * @brief Sestaví funkci.
  *
- * The `def` keyword is already consumed. For the main function only `@main` is,
- * so the `def` is consumed here. This parses the following parts of the
- * function:
- * - name
- * - parameters, if any
- * - return type, if any
- * - body, which is either an expression on the same line or an indented block
+ * Klíčové slovo `def` je již spotřebováno. Pro hlavní funkci je spotřebováno
+ * pouze `@main`, takže `def` se spotřebuje zde. Toto sestaví následující
+ * části funkce:
+ * - název
+ * - parametry, pokud existují
+ * - návratový typ, pokud existuje
+ * - tělo, které je buď výraz na stejném řádku, nebo odsazený blok
  *
- * The signature is also inserted into the symtable.
+ * Podpis se také vloží do symbolové tabulky.
  *
- * @param self The parser
- * @param is_main Non-zero if the function is `@main`
- * @param ast_part The parsed function, owned by the caller on success
- * @return 0 on success, otherwise the code of the first error found:
- * LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR, REDEFINED_SEMANTICS or
- * INTERNAL_ERROR
+ * @param self Parser
+ * @param is_main Nenulová, pokud je funkce `@main`
+ * @param ast_part Sestavená funkce, při úspěchu vlastněná volajícím kódem
+ * @return 0 při úspěchu, jinak kód první nalezené chyby:
+ * LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR, REDEFINED_SEMANTICS
+ * nebo INTERNAL_ERROR
  */
 int parse_function(Parser *self, int is_main, AstPart *ast_part);
 
 /**
- * @brief Parses an import.
+ * @brief Sestaví import.
  *
- * Both of the following forms are accepted:
- * - `import module_name`, which imports the module, so it can be referred to
- *   as `module_name.something`
- * - `import module_name.*`, which imports everything from the module into the
- *   scope
+ * Akceptovány jsou obě následující formy:
+ * - `import module_name`, který importuje modul, takže se na něj lze
+ *   odkazovat jako na `module_name.something`
+ * - `import module_name.*`, který importuje vše z modulu do oboru
  *
- * @param self The parser
- * @param ast_part The parsed import, owned by the caller on success
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param ast_part Sestavený import, při úspěchu vlastněný volajícím kódem
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 int parse_import(Parser *self, AstPart *ast_part);
 
 /**
- * @brief Parses an entire statement.
+ * @brief Sestaví celý příkaz.
  *
- * This includes
- * - a definition or an assignment of a variable, if there is one
- * - the expression on the right side
+ * To zahrnuje
+ * - definici nebo přiřazení proměnné, pokud existuje
+ * - výraz na pravé straně
  *
- * @param self The parser
- * @param statement_beginning What the statement begins with, which is already
- * consumed
- * @param ast_part The parsed statement, owned by the caller on success
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param statement_beginning Čím příkaz začíná, což je již spotřebováno
+ * @param ast_part Sestavený příkaz, při úspěchu vlastněný volajícím kódem
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 int parse_statement(Parser *self, StatementBeginning statement_beginning,
                     AstPart *ast_part);
 
 /**
- * @brief Parses a body of a function, an if, an else or a while loop.
+ * @brief Sestaví tělo funkce, if, else nebo smyčky while.
  *
- * Lines are parsed until the indentation drops to `closing_indent`, which is
- * the indentation of the line that opened the body.
+ * Řádky se sestavují, dokud se odsazení nezmenší na `closing_indent`,
+ * což je odsazení řádku, který tělo otevřel.
  *
- * @param self The parser
- * @param closing_indent Indentation level that ends the body
- * @param body The parsed body, empty if the body has no lines. On success it
- * is owned by the caller, on error it is already freed.
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param closing_indent Úroveň odsazení, která tělo ukončí
+ * @param body Sestavené tělo, prázdné, pokud tělo nemá žádné řádky.
+ * Při úspěchu je vlastněno volajícím kódem, při chybě je již uvolněno.
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 int parse_body(Parser *self, short closing_indent, Ast *body);
 
 /**
- * @brief Parses a while loop.
+ * @brief Sestaví smyčku while.
  *
- * The `while` keyword is already consumed. This parses the condition up to the
- * `do` keyword and the body.
+ * Klíčové slovo `while` je již spotřebováno. Toto sestaví podmínku až
+ * po klíčové slovo `do` a tělo.
  *
- * @param self The parser
- * @param ast_part The parsed loop, owned by the caller on success
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param ast_part Sestavená smyčka, při úspěchu vlastněná volajícím kódem
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 int parse_while(Parser *self, AstPart *ast_part);
 
 /**
- * @brief Parses an if statement.
+ * @brief Sestaví příkaz if.
  *
- * The `if` keyword is already consumed. This parses the condition up to the
- * `then` keyword, the body and the else branch, if there is one. The `else`
- * has to have the same indentation as the `if`.
+ * Klíčové slovo `if` je již spotřebováno. Toto sestaví podmínku až
+ * po klíčové slovo `then`, tělo a větev else, pokud existuje.
+ * `else` musí mít stejné odsazení jako `if`.
  *
- * @param self The parser
- * @param if_statement The parsed if statement, owned by the caller on success
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param if_statement Sestavený příkaz if, při úspěchu vlastněný
+ * volajícím kódem
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 int parse_if(Parser *self, IfStatement *if_statement);
 
 /**
- * @brief Parses an expression, like `(1 + 3) * ((1 - 3) / (3 + 5)) * 10`, into
- * a single nested ArithmeticPart.
+ * @brief Sestaví výraz, např. `(1 + 3) * ((1 - 3) / (3 + 5)) * 10`,
+ * do jednoho vnořeného ArithmeticPart.
  *
- * Operators with a precedence number greater than or equal to `precedence` are
- * not part of the expression, they are left for the caller.
+ * Operátory s číslem priority větším nebo rovným `precedence`
+ * nejsou součástí výrazu, zůstávají pro volajícího.
  *
- * @param self The parser
- * @param precalculated_left_side Name of an identifier that is already
- * consumed and starts the expression, or NULL if the expression starts with
- * the next token
- * @param precedence Precedence of the operation whose right side is parsed, or
- * OPEN_PAREN_PRECEDENCE for a whole expression
- * @param breaking_token_condition Returns non-zero for a token that ends the
- * expression
- * @param arithmetic_part The parsed expression, owned by the caller on success
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param precalculated_left_side Název identifikátoru, který je již
+ * spotřebován a začíná výraz, nebo NULL, pokud výraz začíná
+ * dalším tokenem
+ * @param precedence Priorita operace, jejíž pravá strana se sestavuje,
+ * nebo OPEN_PAREN_PRECEDENCE pro celý výraz
+ * @param breaking_token_condition Vrátí nenulovou hodnotu pro token,
+ * který výraz ukončí
+ * @param arithmetic_part Sestavený výraz, při úspěchu vlastněný
+ * volajícím kódem
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 int parse_arithmetics(Parser *self, char *precalculated_left_side,
                       short precedence,
@@ -812,96 +811,98 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
                       ArithmeticPart *arithmetic_part);
 
 /**
- * @brief Expects the next token to have a given type.
+ * @brief Očekává, že další token má zadaný typ.
  *
- * @param self The parser
- * @param type The expected type of the token
- * @param token The consumed token, owned by the caller on success
- * @return 0 if the token has the type, LEXICAL_ANALYSIS_ERROR on a lexical
- * error, SYNTACTIC_ANALYSIS_ERROR if it has another type, in which case the
- * token is already freed
+ * @param self Parser
+ * @param type Očekávaný typ tokenu
+ * @param token Spotřebovaný token, při úspěchu vlastněný volajícím kódem
+ * @return 0, pokud token má daný typ, LEXICAL_ANALYSIS_ERROR při
+ * lexikální chybě, SYNTACTIC_ANALYSIS_ERROR, pokud má jiný typ,
+ * v takovém případě je token již uvolněn
  */
 int expect_token(Parser *self, tType type, Token *token);
 
 /**
- * @brief Expects the next token to be a given keyword.
+ * @brief Očekává, že další token je zadaným klíčovým slovem.
  *
- * This is the same as expect_token(), but for a keyword.
+ * Toto je totéž jako expect_token(), ale pro klíčové slovo.
  *
- * @param self The parser
- * @param keyword The expected keyword
- * @param token The consumed token, owned by the caller on success
- * @return 0 if the token is the keyword, LEXICAL_ANALYSIS_ERROR on a lexical
- * error, SYNTACTIC_ANALYSIS_ERROR if it is another token, in which case the
- * token is already freed
+ * @param self Parser
+ * @param keyword Očekávané klíčové slovo
+ * @param token Spotřebovaný token, při úspěchu vlastněný volajícím kódem
+ * @return 0, pokud token je daným klíčovým slovem, LEXICAL_ANALYSIS_ERROR
+ * při lexikální chybě, SYNTACTIC_ANALYSIS_ERROR, pokud je jiný token,
+ * v takovém případě je token již uvolněn
  */
 int expect_keyword(Parser *self, tKeyword keyword, Token *token);
 
 /**
- * @brief Reads an explicit data type, i.e. a colon followed by a data type.
+ * @brief Načte explicitní datový typ, tj. dvojtečku následovanou
+ * datovým typem.
  *
- * If the next token is not a colon, no data type is expected and nothing is
- * consumed.
+ * Pokud další token není dvojtečka, není očekáván žádný datový typ
+ * a nic se nespotřebuje.
  *
- * @param self The parser
- * @param data_type The data type, owned by the caller who has to free it, or
- * NULL if there is no explicit data type
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param data_type Datový typ, vlastněný volajícím kódem, který ho musí
+ * uvolnit, nebo NULL, pokud explicitní datový typ neexistuje
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
  */
 int read_data_type(Parser *self, DataType **data_type);
 
 /**
- * @brief Converts a token into a DataTypeWithValue.
+ * @brief Převádí token na DataTypeWithValue.
  *
- * An opening parenthesis is converted into the unit and consumes the closing
- * one.
+ * Otevírací závorka se převede na unit a spotřebuje zavírací závorku.
  *
- * @param self The parser
- * @param token The token to convert
- * @param data_type The resulting data type, which has to be freed with
+ * @param self Parser
+ * @param token Token k převodu
+ * @param data_type Výsledný datový typ, který je třeba uvolnit pomocí
  * free_data_type_with_value()
- * @return 0 on success, SYNTACTIC_ANALYSIS_ERROR if the token cannot be
- * converted, INTERNAL_ERROR if memory could not be allocated
+ * @return 0 při úspěchu, SYNTACTIC_ANALYSIS_ERROR, pokud se token
+ * nedá převést, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int data_type_with_value_from_token(Parser *self, const Token *token,
                                     DataTypeWithValue *data_type);
 
 /**
- * @brief Frees the value of a DataTypeWithValue.
+ * @brief Uvolní hodnotu DataTypeWithValue.
  *
- * Only a string value is heap allocated, everything else is not freed.
+ * Pouze řetězcová hodnota je alokována v heapu, vše ostatní se
+ * neuvolňuje.
  *
- * @param data_type The data type to free, the struct itself is not freed
+ * @param data_type Datový typ k uvolnění, samotná struktura se neuvolňuje
  */
 void free_data_type_with_value(DataTypeWithValue *data_type);
 
 /**
- * @brief Creates a VariableDataType with an unknown value from a DataType.
+ * @brief Vytvoří VariableDataType s neznámou hodnotou z DataType.
  *
- * @param data_type The data type, or NULL
- * @param variable_data_type The result, owned by the caller, NULL if
- * `data_type` is NULL
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param data_type Datový typ, nebo NULL
+ * @param variable_data_type Výsledek, vlastněný volajícím kódem, NULL,
+ * pokud je `data_type` NULL
+ * @return 0 při úspěchu, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int create_unknown_variable_data_type(DataType *data_type,
                                       VariableDataType **variable_data_type);
 
 /**
- * @brief Frees a VariableDataType, including its value if it is known.
+ * @brief Uvolní VariableDataType, včetně jeho hodnoty, pokud je známá.
  *
- * @param variable_data_type The data type to free, the struct itself is freed
+ * @param variable_data_type Datový typ k uvolnění, samotná struktura
+ * se uvolňuje
  */
 void free_variable_data_type(VariableDataType *variable_data_type);
 
 /**
- * @brief Converts a token into an ArithmeticPart.
+ * @brief Převádí token na ArithmeticPart.
  *
- * @param token The token to convert
- * @param arithmetic_part The resulting expression, owned by the caller on
- * success
- * @return 0 on success, SYNTACTIC_ANALYSIS_ERROR if the token cannot be
- * converted, INTERNAL_ERROR if memory could not be allocated
+ * @param token Token k převodu
+ * @param arithmetic_part Výsledný výraz, při úspěchu vlastněný
+ * volajícím kódem
+ * @return 0 při úspěchu, SYNTACTIC_ANALYSIS_ERROR, pokud se token
+ * nedá převést, INTERNAL_ERROR, pokud se nepodařilo alokovat paměť
  */
 int arithmetic_part_from_token(Token *token, ArithmeticPart *arithmetic_part);
 

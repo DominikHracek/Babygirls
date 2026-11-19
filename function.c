@@ -1,12 +1,12 @@
-// strdup for clang requirement
+// strdup pro praci s clang misto gcc
 #define _POSIX_C_SOURCE 200809L
 
 /**
  * @file function.c
- * @brief Parser of function definitions.
+ * @author Dominik Hráček <xhraced00>
+ * @brief Parser pro definici funkci
  *
- * Parses the signature of a function, i.e. its name, parameters and return
- * type, and its body.
+ * Parsuje signature funkce, tedy jmeno, parametry a return typ, a telo funkce
  */
 
 #include "errors.h"
@@ -17,21 +17,20 @@
 #include <string.h>
 
 /**
- * @brief Checks whether a token is the end of a line.
+ * @brief Zkontroluje jestli je token EOL
  *
- * @param token The token to check
- * @return Non-zero if the token is the end of a line
+ * @param token Token na kontrolu
+ * @return Nenula pokud je token EOL
  */
 static int is_line_end(Token *token) { return token->type == T_LF; }
 
 /**
- * @brief Pushes a parameter into the parameters of a function signature.
+ * @brief Prida parameter funkce do vektoru parameteru
  *
- * @param args The parameters to push into
- * @param name Name of the parameter, owned by `args` on success, freed on
- * failure
- * @param data_type Data type of the parameter, which is copied
- * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
+ * @param args Vektor parametru kam pridat parameter
+ * @param name Nazev parametru
+ * @param data_type Data typ parametru
+ * @return INTERNAL_ERROR pokud pamet nemuze byt alokovana, jinak 0
  */
 static int push_argument(FunctionSignatureArguments *args, char *name,
                          DataType data_type) {
@@ -52,17 +51,17 @@ static int push_argument(FunctionSignatureArguments *args, char *name,
 }
 
 /**
- * @brief Parses all parameters of a function signature, including the
- * parentheses.
+ * @brief Sestaví všechny parametry signature funkce, včetně
+ * závorek.
  *
- * The parameters can be spread over multiple lines and the last one can be
- * followed by a trailing comma.
+ * Parametry mohou být rozprostřeny na více řádků a poslední
+ * parametr může být následován závěrečnou čárkou.
  *
- * @param self The parser
- * @param args The parsed parameters, owned by the caller. On error it may be
- * partially filled and the caller still has to free it.
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR or
- * INTERNAL_ERROR on error
+ * @param self Parser
+ * @param args Sestavené parametry
+ * @return 0 při úspěchu,
+ * LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR nebo INTERNAL_ERROR v
+ * případě chyby
  */
 static int parse_parameters(Parser *self, FunctionSignatureArguments *args) {
     int status;
@@ -161,15 +160,14 @@ static int parse_parameters(Parser *self, FunctionSignatureArguments *args) {
 }
 
 /**
- * @brief Parses what follows the parameters of a function signature.
+ * @brief Sestaví to, co následuje za parametry signature funkce
  *
- * That is either `: DataType =` or only `=`, in which case the function
- * returns Unit.
+ * Jde buď o `: DataType =`, nebo pouze o `=` kdy funkce vrací Unit
  *
- * @param self The parser
- * @param return_type The parsed return type
- * @return 0 on success, LEXICAL_ANALYSIS_ERROR or SYNTACTIC_ANALYSIS_ERROR on
- * error
+ * @param self Parser
+ * @param return_type Sestavený return typ
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR nebo SYNTACTIC_ANALYSIS_ERROR
+ * v případě chyby
  */
 static int parse_return_type(Parser *self, DataType *return_type) {
     int status;

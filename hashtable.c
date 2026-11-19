@@ -1,6 +1,7 @@
 /**
  * @file hashtable.c
- * @brief Implementation of the hashtable.
+ * @author Dominik Hráček <xhraced00>
+ * @brief Implementace hashtable
  */
 
 #include "errors.h"
@@ -9,32 +10,32 @@
 #include <string.h>
 
 /**
- * @brief The initial state of the hasher.
+ * @brief Počáteční stav hashovací funkce.
  *
  * @see https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function
  */
 #define FNV_OFFSET_BASIS ((unsigned long long)0xcbf29ce484222325ULL)
 
 /**
- * @brief The prime the state is multiplied with for every byte.
+ * @brief Prvočíslo, kterým se stav násobí pro každý byte.
  *
  * @see https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function
  */
 #define FNV_PRIME ((unsigned long long)0x100000001b3ULL)
 
 /**
- * @brief The state of the FNV-1a hasher.
+ * @brief Stav hashovací funkce FNV-1a.
  *
  * @see https://en.wikipedia.org/wiki/Fowler-Noll-Vo_hash_function
  */
 typedef struct {
-    unsigned long long inner_state; /**< The hash of the bytes written so far */
+    unsigned long long inner_state; /**< Hash doposud zapsaných bajtů */
 } TokenHasher;
 
 /**
- * @brief Creates a hasher in its initial state.
+ * @brief Vytvoří hashovací funkci v jejím počátečním stavu.
  *
- * @return The new hasher
+ * @return Nová hashovací funkce
  */
 static TokenHasher token_hasher_new(void) {
     TokenHasher hasher;
@@ -43,21 +44,21 @@ static TokenHasher token_hasher_new(void) {
 }
 
 /**
- * @brief Gets the hash of all the bytes written so far.
+ * @brief Získá hash všech dosud zapsaných bytů.
  *
- * @param self The hasher
- * @return The hash
+ * @param self Hashovací funkce
+ * @return Hash
  */
 static unsigned long long token_hasher_finish(TokenHasher *self) {
     return self->inner_state;
 }
 
 /**
- * @brief Writes bytes into the hasher.
+ * @brief Zapíše bajty do hashovací funkce.
  *
- * @param self The hasher
- * @param bytes The bytes to write
- * @param length Number of the bytes
+ * @param self Hashovací funkce
+ * @param bytes Bajty k hashnutí
+ * @param length Počet bajtů
  */
 static void token_hasher_write(TokenHasher *self, unsigned char *bytes,
                                size_t length) {
@@ -68,13 +69,12 @@ static void token_hasher_write(TokenHasher *self, unsigned char *bytes,
 }
 
 /**
- * @brief What hashtable_get_index() looks for.
+ * @brief To, co hashtable_get_index() hledá.
  */
 typedef enum {
-    ToFind_LastMatchingElement, /**< The last item with the key */
-    ToFind_FirstEmptySpace,     /**< The first empty slot for the key */
+    ToFind_LastMatchingElement, /**< Poslední položka s daným klíčem */
+    ToFind_FirstEmptySpace,     /**< První volné místo pro daný klíč */
 } ToFind;
-
 void hashtable_new(HashTable *self) {
     for (long i = 0; i < HASH_TABLE_SIZE; i++) {
         self->items[i] = NULL;
@@ -92,10 +92,10 @@ void hashtable_free(HashTable *self, void (*free_value)(void *)) {
 }
 
 /**
- * @brief Gets the slot a key hashes to.
+ * @brief Získá slot, na který se klíč hashuje.
  *
- * @param key The key
- * @return Index of the slot, between 0 and HASH_TABLE_SIZE - 1
+ * @param key Klíč
+ * @return Index slotu, mezi 0 a HASH_TABLE_SIZE - 1
  */
 static long get_hash(char *key) {
     TokenHasher hasher = token_hasher_new();
@@ -104,13 +104,13 @@ static long get_hash(char *key) {
 }
 
 /**
- * @brief Finds the index of a slot for a key using linear probing.
+ * @brief Najde index slotu pro klíč pomocí lineárního probingu.
  *
- * @param self The hashtable
- * @param key The key
- * @param to_find Whether to find the last item with the key, or the first empty
- * slot where an item with the key can be stored
- * @return The index of the slot, or -1 if there is none
+ * @param self Hashtabulka
+ * @param key Klíč
+ * @param to_find Zda najít poslední položku s klíčem, nebo první volný
+ * slot, kde lze uložit položku s klíčem
+ * @return Index slotu, nebo -1, pokud žádný neexistuje
  */
 static long hashtable_get_index(HashTable *self, char *key, ToFind to_find) {
     long hash = get_hash(key);
