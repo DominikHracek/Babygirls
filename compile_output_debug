@@ -1,0 +1,124 @@
+[main.c:12] ast = Ast {
+    ast_parts: [
+        Import {
+            name: "ifj26.*",
+        },
+        Function {
+            signature: FunctionSignature {
+                is_main: true,
+                name: "runFoo",
+                args: [],
+                return_type: Unit,
+            },
+            body: [
+                Statement {
+                    left_side: Some(
+                        VariableDefinition {
+                            name: "x",
+                            data_type: None,
+                            mutability: true,
+                        },
+                    ),
+                    right_side: Int(
+                        5,
+                    ),
+                },
+                If(
+                    If {
+                        condition: Arithmetic(
+                            Operation {
+                                operation: Less,
+                                left_side: Identifier {
+                                    name: "x",
+                                },
+                                right_side: Int(
+                                    0,
+                                ),
+                            },
+                        ),
+                        body: [
+                            Statement {
+                                left_side: None,
+                                right_side: FunctionCall {
+                                    name: "print",
+                                    arguments: [
+                                        FunctionCallArgument {
+                                            name: None,
+                                            data_type: Some(
+                                                String(
+                                                    "negative",
+                                                ),
+                                            ),
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                        else: Some(
+                            ElseIf(
+                                If {
+                                    condition: Arithmetic(
+                                        Operation {
+                                            operation: Equal,
+                                            left_side: Identifier {
+                                                name: "x",
+                                            },
+                                            right_side: Int(
+                                                0,
+                                            ),
+                                        },
+                                    ),
+                                    body: [
+                                        Statement {
+                                            left_side: None,
+                                            right_side: FunctionCall {
+                                                name: "print",
+                                                arguments: [
+                                                    FunctionCallArgument {
+                                                        name: None,
+                                                        data_type: Some(
+                                                            String(
+                                                                "zero",
+                                                            ),
+                                                        ),
+                                                    },
+                                                ],
+                                            },
+                                        },
+                                    ],
+                                    else: Some(
+                                        Else {
+                                            body: [
+                                                Statement {
+                                                    left_side: None,
+                                                    right_side: FunctionCall {
+                                                        name: "print",
+                                                        arguments: [
+                                                            FunctionCallArgument {
+                                                                name: None,
+                                                                data_type: Some(
+                                                                    String(
+                                                                        "mojaric",
+                                                                    ),
+                                                                ),
+                                                            },
+                                                        ],
+                                                    },
+                                                },
+                                            ],
+                                        },
+                                    ),
+                                },
+                            ),
+                        ),
+                    },
+                ),
+                Return {
+                    expression: Int(
+                        1,
+                    ),
+                },
+            ],
+        },
+    ],
+}
