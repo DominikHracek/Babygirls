@@ -62,7 +62,12 @@ static int generate_if(IfStatement *stmt) {
     return 0;
 }
 
-//DEFVAR pro promenne v then, else a else if vetvich
+/**
+ * @brief Rekurzivně vyhledá a deklaruje proměnné v tělech podmíněného příkazu.
+ * Projde větev then a případné větve else či zřetězené else-if a zajistí,
+ * aby pro všechny nalezené lokální proměnné vznikla instrukce DEFVAR předem.
+ * @param stmt Ukazatel na uzel podmíněného příkazu v AST.
+ */
 static void declare_vars_if(IfStatement *stmt) {
     declare_vars_ast(&stmt->body);
     Else *e = stmt->else_statement;
@@ -73,7 +78,11 @@ static void declare_vars_if(IfStatement *stmt) {
         declare_vars_ast(&e->Else_Statement.body);
 }
 
-//pomocna funkce pro konverzi vrcholu zasobniku na float
+/**
+ * @brief Vygeneruje kód pro implicitní konverzi hodnoty na vrcholu zásobníku na typ float.
+ * Dynamicky ověří typ hodnoty na zásobníku; pokud je typu int, převede ji
+ * na float instrukcí INT2FLOAT, jinak ji ponechá beze změny a vrátí zpět na zásobník.
+ */
 static void emit_coerce_to_double(void) {
     static int cnt = 0; 
     int id = cnt++;
@@ -88,7 +97,11 @@ static void emit_coerce_to_double(void) {
 //navratovy typ prave generovane funkce 
 static DataType current_return_type = DataType_Unit;
 
-//uprava hodnoty na vrcholu zasobniku podle navratoveho typu
+/**
+ * @brief Upraví návratovou hodnotu na vrcholu datového zásobníku podle návratového typu funkce.
+ * U funkcí s návratovým typem Unit zahodí vypočtenou hodnotu a vloží nil@nil.
+ * U funkcí s návratovým typem Double zajistí případnou implicitní konverzi z int na float.
+ */
 static void emit_fix_return_value(void) {
     if (current_return_type == DataType_Unit) {
         printf("POPS GF@%%tmp_discard\n");   //hodnota se zahodi
@@ -98,13 +111,18 @@ static void emit_fix_return_value(void) {
     }
 }
 
-//pomocna funkce pro vypis retezce
+/**
+ * @brief Vypíše řetězec na standardní výstup ve formátu vyžadovaném jazykem IFJcode26.
+ * Znaky s ASCII kódem 0–32 (bílé a řídicí znaky), 35 ('#') a 92 ('\')
+ * převede na tříčíselnou escape sekvenci \xyz.
+ * @param str Ukazatel na vstupní řetězec k výpisu.
+ */
 static void print_string_escape(const char *str) {
     if (str == NULL) return;
     
     for (int i = 0; str[i] != '\0'; i++) {
         unsigned char c = (unsigned char)str[i];
-        if (c <= 32 || c == 35 || c == 92) { //0 az 32 (bile znaky vct. mezery), 35 (mrizka) a 92 (zpetne lomitko)
+        if (c <= 32 || c == 35 || c == 92) { 
             printf("\\%03d", c);
         }
         else 
@@ -112,7 +130,14 @@ static void print_string_escape(const char *str) {
     }
 }
 
-static int push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argumentu volani na dat. zas.
+/**
+ * @brief Vyhodnotí všechny argumenty volání funkce a uloží je na datový zásobník.
+ * Postupně zleva doprava zpracuje každý argument (ať už jde o proměnnou nebo složený výraz)
+ * a vygeneruje instrukce pro uložení jejich hodnot na datový zásobník v pořadí zápisu.
+ * @param args Ukazatel na strukturu se seznamem argumentů volání funkce z AST.
+ * @return 0 při úspěšném vygenerování, 99 při vnitřní chybě.
+ */
+static int push_args(FunctionCallArguments *args) {
     for (int i = 0; i < args->length; i++) {
         if (args->items[i].name != NULL) {
             //jmeno promenne
@@ -126,7 +151,15 @@ static int push_args(FunctionCallArguments *args) { //vyhodnoceni vsech argument
     return 0;
 }
 
-//rekurzivni funkce pro zpracovani vyrazu pres zasobnik
+/**
+ * @brief Rekurzivně vygeneruje cílový kód pro vyhodnocení výrazu na datovém zásobníku.
+ * Zpracovává literály, identifikátory, volání vestavěných i uživatelských funkcí
+ * a binární aritmetické, relační a logické operace včetně dynamických typových konverzí
+ * (int na float) a přetížení operátoru '+' pro konkatenaci řetězců. Výsledek výrazu
+ * vždy zanechá na vrcholu datového zásobníku.
+ * @param part Ukazatel na uzel výrazu (ArithmeticPart) v AST.
+ * @return 0 při úspěšném vygenerování, 99 při vnitřní chybě nebo neznámém typu výrazu.
+ */
 static int generate_expression_stack(ArithmeticPart *part) {
     if (part == NULL) return 0;
     switch (part->tag) {
@@ -502,7 +535,12 @@ static int generate_expression_stack(ArithmeticPart *part) {
     return 0;
 }
 
-//zkontroluje, jestli uz jmeno neni deklarovane, kdyz ne, vypise DEFVAR a zapamatuje si ho
+/**
+ * @brief Zajistí jedinečnou deklaraci lokální proměnné v aktuálním rámci.
+ * Zkontroluje, zda proměnná daného jména ještě nebyla v aktuální funkci deklarována;
+ * pokud ne, vygeneruje instrukci DEFVAR a jméno si uloží do evidence declared_vars.
+ * @param name Název deklarované proměnné.
+ */
 static void declare_var(const char *name) {
     for (int i = 0; i < declared_count; i++) {
         if (strcmp(declared_vars[i], name) == 0) return;
@@ -513,7 +551,12 @@ static void declare_var(const char *name) {
     }
 }
 
-//rekurzivni pruchod stromem
+/**
+ * @brief Rekurzivně projde AST a předem vygeneruje deklarace všech lokálních proměnných.
+ * Vyhledává definice proměnných napříč příkazy i vnořenými bloky (cykly while a podmínky if)
+ * a pro každou unikátní proměnnou zajistí vypsání instrukce DEFVAR na začátku funkce.
+ * @param ast Ukazatel na strukturu AST (tělo funkce nebo bloku).
+ */
 static void declare_vars_ast(Ast *ast) {
     for (int i = 0; i < ast->length; i++) {
         AstPart *p = &ast->parts[i];
@@ -536,7 +579,15 @@ static void declare_vars_ast(Ast *ast) {
     }
 }
 
-//funkce k prochazeni uzlu stromu
+/**
+ * @brief Rekurzivně prochází uzly abstraktního syntaktického stromu (AST) a generuje cílový kód.
+ * Zpracovává příkazy (definice proměnných, přiřazení, samostatné výrazy), řídicí struktury
+ * (cykly while, podmínky if), definice uživatelských funkcí a příkazy return.
+ * @param ast Ukazatel na blok uzlů AST ke zpracování.
+ * @param keep_last Příznak určující, zda má výsledek posledního příkazu v bloku zůstat
+ *                  na datovém zásobníku (1 pro tělo funkce kvůli implicitnímu návratu, 0 pro běžné bloky).
+ * @return 0 při úspěšném vygenerování, 99 při vnitřní chybě nebo neznámém uzlu AST.
+ */
 static int generate_ast_nodes(Ast *ast, int keep_last) {
     //kdyz blok uplne prazdny, navrat Unit
     if (ast->length == 0) {
@@ -597,7 +648,7 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
                 printf("JUMP %%while_start_%d\n", current_while);
                 printf("LABEL %%while_end_%d\n", current_while);
                 if (is_last && keep_last)
-                    push_nil = 1; // While nevraci hodnotu, vkladame nil
+                    push_nil = 1; //while nevraci hodnotu, vlozi nil
                 break;
             }
 
@@ -657,6 +708,14 @@ static int generate_ast_nodes(Ast *ast, int keep_last) {
     return 0;
 }
 
+/**
+ * @brief Hlavní vstupní funkce generátoru cílového kódu IFJcode26.
+ * Vypíše povinnou hlavičku programu, deklaruje globální pomocné proměnné v rámci GF,
+ * vygeneruje počáteční volání vstupní funkce main s následným ukončením programu
+ * a poté spustí generování kódu pro všechny uzly abstraktního syntaktického stromu.
+ * @param ast Ukazatel na kořenovou strukturu abstraktního syntaktického stromu (AST).
+ * @return 0 při úspěšném vygenerování celého programu, 99 při vnitřní chybě.
+ */
 int generate_code(Ast *ast) {
     printf(".IFJcode26\n");     //povinna hlavicka
     printf("DEFVAR GF@%%tmp_read\n"); //zalozeni pomocne promenne pro cteni z klavesnice
