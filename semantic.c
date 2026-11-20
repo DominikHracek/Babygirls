@@ -33,7 +33,23 @@ int compare_datatypes(DataType left_side_target, DataType right_side_value) {
     }
     return INCOMPATIBLE_TYPES;
 }
-
+// Helper function for operation
+int operation_datatype_check(DataType left_side_target, DataType right_side_value) {
+    // for print, toStr ...
+    if ((left_side_target == DataType_Any) || (right_side_value == DataType_Any)) {
+        return 0;
+    }
+    // actuall comparison
+    if (left_side_target == right_side_value) {
+        return 0;
+    }
+    // conversion
+    if ((left_side_target == DataType_Double) && (right_side_value == DataType_Int) ||
+        ((left_side_target == DataType_Int) && (right_side_value == DataType_Double))) {
+        return 0;
+    }
+    return INCOMPATIBLE_TYPES;
+}
 static int function_ends_with_return(Ast *body) {
     if (body->length == 0)
         return 0;
@@ -227,7 +243,6 @@ static int variable_identifier_handling(Parser *self, StatementLeftSide *identic
     Symbol *entry = symtable_get(self->symtable, identication->Identifier.name);
     // if it is not in HT or is but has different tag then error
     if (entry == NULL || entry->tag != Symbol_Variable) {
-
         return UNDEFINED_SEMANTICS;
     }
     // var val handling
@@ -284,14 +299,9 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
             return result;
         }
 
-        if (compare_datatypes(left, right)) {
-
-            return INCOMPATIBLE_TYPES;
-        }
-        // for every of these operations applies one rule
         switch (arithmetic->Operation.operation) {
         case Operation_Addition:
-            if ((compare_datatypes(left, right) != 0) && (left != DataType_String)) {
+            if ((operation_datatype_check(left, right) != 0) && (left != DataType_String)) {
 
                 return INCOMPATIBLE_TYPES;
             }
@@ -301,9 +311,7 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         case Operation_Subtraction:
         case Operation_Multiplication:
         case Operation_Division:
-            // only Int or Double data type can have these operations
-            if (compare_datatypes(left, right) != 0) {
-
+            if (operation_datatype_check(left, right) != 0) {
                 return INCOMPATIBLE_TYPES;
             }
             *expression_datatype = left;
@@ -315,7 +323,7 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         case Operation_Equal:
         case Operation_NotEqual:
             // only Int or Double data type can have these operations
-            if (left != DataType_Int && left != DataType_Double)
+            if (operation_datatype_check(left, right))
                 return INCOMPATIBLE_TYPES;
             // the operation itself is of boolean data type so i should return bool
             *expression_datatype = DataType_Boolean;
@@ -333,7 +341,6 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         identifier = symtable_get(self->symtable, arithmetic->Identifier.name);
         // if it is not in HT or is but has different tag then error
         if (identifier == NULL || identifier->tag != Symbol_Variable) {
-
             return UNDEFINED_SEMANTICS;
         } // if the identifier is in the HT then we return data type of identifier
         *expression_datatype = variable_type(identifier);
@@ -380,7 +387,6 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
                     lookup_element = symtable_get(self->symtable, argument_name);
                 }
                 if ((lookup_element == NULL) || (lookup_element->tag != Symbol_Variable)) {
-
                     return UNDEFINED_SEMANTICS;
                 }
                 // find out what datatype does variable in argument have
@@ -467,48 +473,32 @@ int if_handling(Parser *self, AstPart condition) {
 
         return INCOMPATIBLE_TYPES;
     }
+
+    // enter If body
     if (symtable_enter_scope(self->symtable) != 0) {
         return INTERNAL_ERROR;
     }
-    // enter If body
     int result = analyze_ast(self, &condition.If.body);
     // else if the same as if so i just need to call if_handling again
+    symtable_leave_scope(self->symtable);
     if (result != 0) {
-        symtable_leave_scope(self->symtable);
         return result;
     }
-    // handle else and else if
-    if (condition.If.else_statement != NULL) {
-        Else *else_statement = condition.If.else_statement;
-        // Else if
-        if (else_statement->tag == Else_ElseIf) {
-            AstPart else_if_part;
-            // assign Ifstatement  to pass valid if handling
-            else_if_part.tag = If;
-            else_if_part.If = *else_statement->ElseIf;
-            // recursive call for elsif branch
-            int else_result = if_handling(self, else_if_part);
-            if (else_result != 0) {
-                symtable_leave_scope(self->symtable);
-                return else_result;
-            }
-        } else {
-            // check scope validity
-            if (symtable_enter_scope(self->symtable) != 0) {
-                symtable_leave_scope(self->symtable);
-                return INTERNAL_ERROR;
-            }
-            // this is different than before, I have to manually set analysis of else body
+    // else / else if
+    Else *else_statement = condition.If.else_statement;
+    if (else_statement == NULL)
+        return 0;
 
-            int else_result = analyze_ast(self, &else_statement->Else_Statement.body);
-            symtable_leave_scope(self->symtable);
-            if (else_result != 0) {
-                symtable_leave_scope(self->symtable);
-                return else_result;
-            }
-        }
+    if (else_statement->tag == Else_ElseIf) {
+        AstPart else_if_part;
+        else_if_part.tag = If;
+        else_if_part.If = *else_statement->ElseIf;
+        return if_handling(self, else_if_part); // manages its own scopes
     }
 
+    if (symtable_enter_scope(self->symtable) != 0)
+        return INTERNAL_ERROR;
+    result = analyze_ast(self, &else_statement->Else_Statement.body);
     symtable_leave_scope(self->symtable);
     return result;
 }
