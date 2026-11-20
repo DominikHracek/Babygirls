@@ -6,6 +6,8 @@ SRCS = *.c
 all: $(TARGET)
 run: $(TARGET)
 	./$(TARGET)
+test: $(TARGET)
+	COMPILER=./compiler IC=./ic26int ./run_tests.sh
 $(TARGET): $(SRCS)
 	$(CC) $(CFLAGS) -o $(TARGET) $(SRCS)
 
