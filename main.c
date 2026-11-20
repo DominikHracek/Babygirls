@@ -1,3 +1,4 @@
+#include "generator.h"
 #include "parser.h"
 int main(void) {
     Parser parser;
@@ -6,6 +7,10 @@ int main(void) {
     }
     int status = parse(&parser);
 
+    if (status == 0) {
+        Ast *ast = &parser.ast;
+        generate_code(ast);
+    }
     free_parser(&parser);
     return status;
 }
