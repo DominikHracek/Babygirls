@@ -33,7 +33,23 @@ int compare_datatypes(DataType left_side_target, DataType right_side_value) {
     }
     return INCOMPATIBLE_TYPES;
 }
-
+// Helper function for operation
+int operation_datatype_check(DataType left_side_target, DataType right_side_value) {
+    // for print, toStr ...
+    if ((left_side_target == DataType_Any) || (right_side_value == DataType_Any)) {
+        return 0;
+    }
+    // actuall comparison
+    if (left_side_target == right_side_value) {
+        return 0;
+    }
+    // conversion
+    if ((left_side_target == DataType_Double) && (right_side_value == DataType_Int) ||
+        ((left_side_target == DataType_Int) && (right_side_value == DataType_Double))) {
+        return 0;
+    }
+    return INCOMPATIBLE_TYPES;
+}
 static int function_ends_with_return(Ast *body) {
     if (body->length == 0)
         return 0;
@@ -284,14 +300,9 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
             return result;
         }
 
-        if (compare_datatypes(left, right)) {
-
-            return INCOMPATIBLE_TYPES;
-        }
-        // for every of these operations applies one rule
         switch (arithmetic->Operation.operation) {
         case Operation_Addition:
-            if ((compare_datatypes(left, right) != 0) && (left != DataType_String)) {
+            if ((operation_datatype_check(left, right) != 0) && (left != DataType_String)) {
 
                 return INCOMPATIBLE_TYPES;
             }
@@ -301,9 +312,7 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         case Operation_Subtraction:
         case Operation_Multiplication:
         case Operation_Division:
-            // only Int or Double data type can have these operations
-            if (compare_datatypes(left, right) != 0) {
-
+            if (operation_datatype_check(left, right) != 0) {
                 return INCOMPATIBLE_TYPES;
             }
             *expression_datatype = left;
