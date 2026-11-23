@@ -389,8 +389,8 @@ static int first_next_token(Token *token) {
             } else {
                 return_char(c);
                 if (token->length == 1 && token->value[0] == '_') {
-                    lex_error(token, line_cnt); // samotné _
-                    return 1;
+                    token->type = T_UNDERSCORE; // samotné _
+                    return 0;
                 }
                 token->keyword = match_kw(token->value);
                 token->type = (token->keyword != KW_0) ? T_KEY_WORD : T_IDENTIFIER;
@@ -849,7 +849,6 @@ static int read_indent(void) {
         if (c == ' ') {
             spaces++;
         } else if (c == '\t') {
-            lex_error(NULL, line_cnt); // tabulátor v odsazení
             return -3;
         }
     }
@@ -922,6 +921,8 @@ int get_next_token(Token *token) {
         if (at_line_start && paren_depth == 0) {
             int indent = read_indent();
             if (indent == -3) {
+                init_token(token);
+                lex_error(token, line_cnt);
                 return 1;
             }
             if (indent == -1) { // prázdný řádek nebo jen s komenáři
@@ -934,6 +935,7 @@ int get_next_token(Token *token) {
 
             if (indent > indent_stack[sp]) { // když víc mezer než na vrch. zásobník
                 if (sp + 1 >= MAX_INDENT) {
+                    init_token(token);
                     lex_error(NULL, line_cnt);
                     return 1;
                 }
@@ -947,6 +949,7 @@ int get_next_token(Token *token) {
                     pending_dedent++;
                 }
                 if (indent_stack[sp] != indent) { // musí sedět PŘESNĚ
+                    init_token(token);
                     lex_error(NULL, line_cnt);
                     return 1;
                 }
