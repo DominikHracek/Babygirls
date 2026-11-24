@@ -1,3 +1,9 @@
-unit_tests
+﻿unit_tests
 compiler
 test.code
+*.scala
+errors_outputed
+*.sh
+semtests_out
+*.zed
+*.ifj26
