@@ -724,8 +724,12 @@ int parse(Parser *self) {
         self->indent = 0;
     }
     int result = analyze_ast(self, &self->ast);
+
     if (result != 0) {
         return result;
+    }
+    if (main_count < 1) {
+        return UNDEFINED_SEMANTICS;
     }
     return 0;
 }

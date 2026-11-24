@@ -5,7 +5,6 @@
 #include "parser.h"
 #include "symtable.h"
 extern int main_count;
-int semantic_parse(Parser *self);
 int function_handling(Parser *self, AstPart function);
 int variable_definition_handling(Parser *self, StatementLeftSide *definition,
                                  DataType rightside_datatype);
