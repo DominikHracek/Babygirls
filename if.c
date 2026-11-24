@@ -70,6 +70,13 @@ static int parse_else(Parser *self, Else **else_statement) {
         new_else->ElseIf = if_statement;
     } else {
         short else_indent = self->indent;
+        Token line_feed;
+        status = expect_token(self, T_LF, &line_feed);
+        if (status != 0) {
+            free(new_else);
+            return status;
+        }
+        free_token(&line_feed);
         Ast body;
         status = parse_body(self, else_indent, &body);
         if (status != 0) {
@@ -99,6 +106,13 @@ int parse_if(Parser *self, IfStatement *if_statement) {
     }
     free_token(&then_token);
     short if_indent = self->indent;
+    Token line_feed;
+    status = expect_token(self, T_LF, &line_feed);
+    if (status != 0) {
+        free_arithmetic_part(&condition);
+        return status;
+    }
+    free_token(&line_feed);
     Ast body;
     status = parse_body(self, if_indent, &body);
     if (status != 0) {
