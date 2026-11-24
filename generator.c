@@ -188,6 +188,12 @@ static int generate_expression_stack(ArithmeticPart *part) {
         case ArithmeticPart_Boolean:
             printf("PUSHS bool@%s\n", part->Boolean.value ? "true" : "false");
             break;
+        
+        case ArithmeticPart_Not:
+            if (generate_expression_stack(part->Not.operand) != 0)
+                return 99;
+            printf("NOTS\n");
+            break;
 
         case ArithmeticPart_FunctionCall:
             if (strcmp(part->FunctionCall.name, "print") == 0) { //kontrola zda vestavena funkce print
@@ -770,11 +776,9 @@ int generate_code(Ast *ast) {
     printf("DEFVAR GF@%%tmp_char\n");
 
     reset_declared_vars();
-    int has_main = 0;
 
     for (int i = 0; i < ast->length; i++) { //nejprve zavolani vstupni fce main
         if (ast->parts[i].tag == Function && ast->parts[i].Function.signature.is_main) {
-            has_main = 1;
             printf("CREATEFRAME\n");
             printf("PUSHFRAME\n");
             printf("CALL $%%func_%s\n", ast->parts[i].Function.signature.name);
