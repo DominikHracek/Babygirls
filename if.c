@@ -117,7 +117,8 @@ int parse_if(Parser *self, IfStatement *if_statement) {
         }
         free_token(&else_indent);
     }
-    if (self->indent != if_indent) {
+    if (peek_token(self, &peeked) == 0 && peeked->type == T_KEY_WORD &&
+        peeked->keyword == KW_else && self->indent != if_indent) {
         free_ast_vec(&body);
         free_arithmetic_part(&condition);
         return SYNTACTIC_ANALYSIS_ERROR;
