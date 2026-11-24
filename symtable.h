@@ -28,11 +28,10 @@ typedef struct {
     union {
         /** A variable */
         struct {
-            int mut;    /**< Non-zero for `var`, zero for `val` */
-            char *name; /**< Name of the variable */
-            VariableDataType
-                *data_type; /**< Data type of the variable, or NULL */
-            short indent;   /**< Indentation where it is defined */
+            int mut;                     /**< Non-zero for `var`, zero for `val` */
+            char *name;                  /**< Name of the variable */
+            VariableDataType *data_type; /**< Data type of the variable, or NULL */
+            short indent;                /**< Indentation where it is defined */
         } Variable;
 
         /** A function signature */
@@ -90,6 +89,17 @@ int symtable_insert(Symtable *self, Symbol *symbol);
 Symbol *symtable_get(Symtable *self, char *name);
 
 /**
+ *
+ *@brief Looks a symbol up by its name but in the last scope
+ *
+ *
+ * @param self The symtable
+ * @param name The name of the symbol
+ * @return The symbol, owned by the symtable, or NULL if there is none
+ */
+Symbol *symtable_get_local(Symtable *self, char *name);
+
+/**
  * @brief Enters a new scope by creating a new hashtable.
  *
  * This is done when entering the body of an if, a while, a function, etc.
@@ -117,7 +127,6 @@ void symtable_leave_scope(Symtable *self);
  * @param symbol The new symbol, owned by the caller
  * @return 0 on success, INTERNAL_ERROR if memory could not be allocated
  */
-int symbol_from_function_signature(FunctionSignature *signature,
-                                   Symbol **symbol);
+int symbol_from_function_signature(FunctionSignature *signature, Symbol **symbol);
 
 #endif

@@ -6,10 +6,10 @@
  * @brief Implementation of the symtable.
  */
 
+#include "symtable.h"
 #include "errors.h"
 #include "hashtable.h"
 #include "parser.h"
-#include "symtable.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,8 +72,7 @@ static void free_symbol(void *value) {
     free(symbol);
 }
 
-int symbol_from_function_signature(FunctionSignature *signature,
-                                   Symbol **symbol) {
+int symbol_from_function_signature(FunctionSignature *signature, Symbol **symbol) {
     *symbol = malloc(sizeof(Symbol));
     if (*symbol == NULL) {
         return INTERNAL_ERROR;
@@ -86,8 +85,8 @@ int symbol_from_function_signature(FunctionSignature *signature,
         *symbol = NULL;
         return INTERNAL_ERROR;
     }
-    if (copy_function_signature_arguments(
-            &signature->args, &(*symbol)->FunctionSignature.args) != 0) {
+    if (copy_function_signature_arguments(&signature->args, &(*symbol)->FunctionSignature.args) !=
+        0) {
         free((*symbol)->FunctionSignature.name);
         free(*symbol);
         *symbol = NULL;
@@ -143,9 +142,8 @@ static int insert_symbol(HashTable *hashtable, Symbol *symbol) {
  * @param return_type Data type the function returns
  * @return 0 on success, REDEFINED_SEMANTICS or INTERNAL_ERROR on error
  */
-static int create_builtin_function(HashTable *self, char *name,
-                                   DataType *arguments, int arguments_length,
-                                   DataType return_type) {
+static int create_builtin_function(HashTable *self, char *name, DataType *arguments,
+                                   int arguments_length, DataType return_type) {
     Symbol *symbol = malloc(sizeof(Symbol));
     if (symbol == NULL) {
         fprintf(stderr, "out of memory\n");
@@ -180,8 +178,7 @@ static int create_builtin_function(HashTable *self, char *name,
             return INTERNAL_ERROR;
         }
         *argument.data_type = arguments[i];
-        if (function_signature_arguments_push(&symbol->FunctionSignature.args,
-                                              argument) != 0) {
+        if (function_signature_arguments_push(&symbol->FunctionSignature.args, argument) != 0) {
             fprintf(stderr, "out of memory\n");
             free(argument.data_type);
             free_symbol(symbol);
@@ -203,65 +200,53 @@ static int create_builtin_function(HashTable *self, char *name,
 static int prepopulate_builtin_functions(HashTable *functions) {
     int status;
     DataType print_arguments[] = {DataType_Any};
-    status = create_builtin_function(functions, "print", print_arguments, 1,
-                                     DataType_Unit);
+    status = create_builtin_function(functions, "print", print_arguments, 1, DataType_Unit);
     if (status != 0) {
         return status;
     }
-    status =
-        create_builtin_function(functions, "readInt", NULL, 0, DataType_Int);
+    status = create_builtin_function(functions, "readInt", NULL, 0, DataType_Int);
     if (status != 0) {
         return status;
     }
-    status = create_builtin_function(functions, "readLine", NULL, 0,
-                                     DataType_String);
+    status = create_builtin_function(functions, "readLine", NULL, 0, DataType_String);
     if (status != 0) {
         return status;
     }
-    status = create_builtin_function(functions, "readDouble", NULL, 0,
-                                     DataType_Double);
+    status = create_builtin_function(functions, "readDouble", NULL, 0, DataType_Double);
     if (status != 0) {
         return status;
     }
-    status = create_builtin_function(functions, "readBoolean", NULL, 0,
-                                     DataType_Boolean);
+    status = create_builtin_function(functions, "readBoolean", NULL, 0, DataType_Boolean);
     if (status != 0) {
         return status;
     }
     DataType to_str_arguments[] = {DataType_Any};
-    status = create_builtin_function(functions, "toStr", to_str_arguments, 1,
-                                     DataType_String);
+    status = create_builtin_function(functions, "toStr", to_str_arguments, 1, DataType_String);
     if (status != 0) {
         return status;
     }
     DataType to_int_arguments[] = {DataType_Double};
-    status = create_builtin_function(functions, "toInt", to_int_arguments, 1,
-                                     DataType_Int);
+    status = create_builtin_function(functions, "toInt", to_int_arguments, 1, DataType_Int);
     if (status != 0) {
         return status;
     }
     DataType str_length_arguments[] = {DataType_String};
-    status = create_builtin_function(functions, "strLength",
-                                     str_length_arguments, 1, DataType_Int);
+    status = create_builtin_function(functions, "strLength", str_length_arguments, 1, DataType_Int);
     if (status != 0) {
         return status;
     }
-    DataType sub_str_arguments[] = {DataType_String, DataType_Int,
-                                    DataType_Int};
-    status = create_builtin_function(functions, "subStr", sub_str_arguments, 3,
-                                     DataType_String);
+    DataType sub_str_arguments[] = {DataType_String, DataType_Int, DataType_Int};
+    status = create_builtin_function(functions, "subStr", sub_str_arguments, 3, DataType_String);
     if (status != 0) {
         return status;
     }
     DataType ord_arguments[] = {DataType_String, DataType_Int};
-    status = create_builtin_function(functions, "ord", ord_arguments, 2,
-                                     DataType_Int);
+    status = create_builtin_function(functions, "ord", ord_arguments, 2, DataType_Int);
     if (status != 0) {
         return status;
     }
     DataType chr_arguments[] = {DataType_Int};
-    status = create_builtin_function(functions, "chr", chr_arguments, 1,
-                                     DataType_String);
+    status = create_builtin_function(functions, "chr", chr_arguments, 1, DataType_String);
     if (status != 0) {
         return status;
     }
@@ -323,8 +308,7 @@ Symbol *symtable_get(Symtable *self, char *name) {
 int symtable_enter_scope(Symtable *self) {
     if (self->length >= self->capacity) {
         long new_capacity = self->capacity * 2;
-        HashTable *new_scopes =
-            realloc(self->scopes, (size_t)new_capacity * sizeof(HashTable));
+        HashTable *new_scopes = realloc(self->scopes, (size_t)new_capacity * sizeof(HashTable));
         if (new_scopes == NULL) {
             fprintf(stderr, "out of memory\n");
             return INTERNAL_ERROR;
@@ -342,4 +326,14 @@ void symtable_leave_scope(Symtable *self) {
         self->length -= 1;
         hashtable_free(&self->scopes[self->length], free_symbol);
     }
+}
+
+Symbol *symtable_get_local(Symtable *self, char *name) {
+    Item *item = hashtable_get(&self->scopes[self->length - 1], name);
+
+    if (item == NULL) {
+        return NULL;
+    }
+
+    return item->symbol_data_type;
 }
