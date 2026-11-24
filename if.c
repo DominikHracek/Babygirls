@@ -119,6 +119,11 @@ int parse_if(Parser *self, IfStatement *if_statement) {
         free_arithmetic_part(&condition);
         return status;
     }
+    if (body.length == 0) {
+        free_ast_vec(&body);
+        free_arithmetic_part(&condition);
+        return SYNTACTIC_ANALYSIS_ERROR;
+    }
     Token *peeked;
     while (peek_token(self, &peeked) == 0 &&
            (peeked->type == T_INDENT || peeked->type == T_DEDENT)) {
