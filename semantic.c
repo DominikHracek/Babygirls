@@ -44,13 +44,13 @@ int operation_datatype_check(DataType left_side_target, DataType right_side_valu
         return 0;
     }
     // conversion
-    if ((left_side_target == DataType_Double) && (right_side_value == DataType_Int) ||
+    if (((left_side_target == DataType_Double) && (right_side_value == DataType_Int)) ||
         ((left_side_target == DataType_Int) && (right_side_value == DataType_Double))) {
         return 0;
     }
     return INCOMPATIBLE_TYPES;
 }
-static int function_ends_with_return(Ast *body) {
+int function_ends_with_return(Ast *body) {
     if (body->length == 0)
         return 0;
     AstPart *last = &body->parts[body->length - 1];
@@ -61,7 +61,7 @@ static int function_ends_with_return(Ast *body) {
     return 0;
 }
 
-static int if_all_branches_return(IfStatement *s) {
+int if_all_branches_return(IfStatement *s) {
     if (!function_ends_with_return(&s->body) || s->else_statement == NULL)
         return 0;
     Else *e = s->else_statement;
@@ -70,7 +70,7 @@ static int if_all_branches_return(IfStatement *s) {
     return function_ends_with_return(&e->Else_Statement.body);
 }
 
-static int function_handling(Parser *self, AstPart function) {
+int function_handling(Parser *self, AstPart function) {
     // Go over signature and check if it's main
     if ((function.Function.signature.is_main == 1) &&
         ((function.Function.signature.args.length != 0) ||
@@ -171,8 +171,8 @@ static int function_handling(Parser *self, AstPart function) {
 
 // function which handles VariableDefinition in statements and returns results of comparison
 // between right and left side of the statement
-static int variable_definition_handling(Parser *self, StatementLeftSide *definition,
-                                        DataType right_side_datatype) {
+int variable_definition_handling(Parser *self, StatementLeftSide *definition,
+                                 DataType right_side_datatype) {
     // type the new variable gets when storing to symbol table
     DataType variable_datatype = right_side_datatype;
     // no data type was written in the definition: return <exp>, printf(..), m+1,var result = 1
@@ -215,7 +215,7 @@ static int variable_definition_handling(Parser *self, StatementLeftSide *definit
 }
 
 // Helper function : decieding data type from a left side in HT
-static DataType variable_type(Symbol *entry) {
+DataType variable_type(Symbol *entry) {
     // value of variable datatype
     VariableDataType *value = entry->Variable.data_type;
     if (value->tag == Unknown) {
@@ -237,8 +237,8 @@ static DataType variable_type(Symbol *entry) {
 }
 // function that handles VariableIdentifier in statements and returns results of comparison
 // between right and left side of the statement
-static int variable_identifier_handling(Parser *self, StatementLeftSide *identication,
-                                        DataType right_side_datatype) {
+int variable_identifier_handling(Parser *self, StatementLeftSide *identication,
+                                 DataType right_side_datatype) {
     // now we look at the the variable name and conclude if it is in HT
     Symbol *entry = symtable_get(self->symtable, identication->Identifier.name);
     // if it is not in HT or is but has different tag then error
