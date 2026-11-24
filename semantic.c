@@ -72,10 +72,17 @@ int if_all_branches_return(IfStatement *s) {
 
 int function_handling(Parser *self, AstPart function) {
     // Go over signature and check if it's main
-    if ((function.Function.signature.is_main == 1) &&
-        ((function.Function.signature.args.length != 0) ||
-         (function.Function.signature.return_type != DataType_Unit))) {
-        return INVALID_FUNCTION_ARGUMENTS;
+    if (function.Function.signature.is_main == 1) {
+        if (main_count >= 1) {
+            return REDEFINED_SEMANTICS;
+        }
+        main_count++;
+        if (function.Function.signature.args.length != 0) {
+            return INVALID_FUNCTION_ARGUMENTS;
+        }
+        if (function.Function.signature.return_type != DataType_Unit) {
+            return INCOMPATIBLE_TYPES;
+        }
     }
 
     // create scope
@@ -161,7 +168,6 @@ int function_handling(Parser *self, AstPart function) {
     }
     if ((compare_datatypes(declared_return_type, return_type_last_item) != 0) &&
         (already_checked != 1)) {
-
         return INCOMPATIBLE_TYPES;
     }
     symtable_leave_scope(self->symtable);
@@ -179,7 +185,6 @@ int variable_definition_handling(Parser *self, StatementLeftSide *definition,
     if (definition->VariableDefinition.data_type != NULL) {
         DataType left_side_datatype = *definition->VariableDefinition.data_type;
         if (compare_datatypes(left_side_datatype, right_side_datatype) != 0) {
-
             return INCOMPATIBLE_TYPES;
         }
         // var beno: Double = 1 -> if i would store the variable with right_side_datatype
@@ -305,6 +310,14 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
 
                 return INCOMPATIBLE_TYPES;
             }
+            if (((left == DataType_String) && (right == DataType_Unit)) ||
+                ((left == DataType_Unit) && (right == DataType_String))) {
+                return INCOMPATIBLE_TYPES;
+            }
+            if (((left == DataType_String) && (right == DataType_Int)) ||
+                ((left == DataType_Int) && (right == DataType_String))) {
+                return INCOMPATIBLE_TYPES;
+            }
             *expression_datatype = left;
 
             break;
@@ -312,6 +325,9 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
         case Operation_Multiplication:
         case Operation_Division:
             if (operation_datatype_check(left, right) != 0) {
+                return INCOMPATIBLE_TYPES;
+            }
+            if ((left == DataType_String) && (right == DataType_String)) {
                 return INCOMPATIBLE_TYPES;
             }
             *expression_datatype = left;
@@ -349,7 +365,8 @@ int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *expressi
     case ArithmeticPart_FunctionCall:
         // checks if the name of function call is in Symbol Table
         fun_call = symtable_get(self->symtable, arithmetic->FunctionCall.name);
-        // if the name is not in symbol table or it is but has different purpouse then it's an error
+        // if the name is not in symbol table or it is but has different purpouse then it's an
+        // error
         if ((fun_call == NULL) || (fun_call->tag != Symbol_FunctionSignature)) {
 
             return UNDEFINED_SEMANTICS;
@@ -511,17 +528,11 @@ int analyze_ast(Parser *self, Ast *ast) {
         case Function:
             // if function returns non-zero value the condition will pass and it will return
             // 0
-
             result = function_handling(self, ast->parts[i]);
             if (result != 0) {
                 return result;
             }
-            if (ast->parts[i].Function.signature.is_main == 1) {
-                if (main_count >= 1) {
-                    return REDEFINED_SEMANTICS;
-                }
-                main_count++;
-            }
+
             break;
         case Import:
             // strcmp returns 0 if both strings are the same
@@ -553,6 +564,7 @@ int analyze_ast(Parser *self, Ast *ast) {
             if ((current_function.current_function_datatype != DataType_Unit) &&
                 (compare_datatypes(current_function.current_function_datatype,
                                    returning_datatype) != 0)) {
+                return INCOMPATIBLE_TYPES;
             }
 
             break;
