@@ -192,8 +192,9 @@ int variable_definition_handling(Parser *self, StatementLeftSide *definition,
         // exists
         variable_datatype = left_side_datatype;
     }
-    // now we look at the the variable name and conclude if it is in HT
-    Symbol *lookup_element = symtable_get(self->symtable, definition->VariableDefinition.name);
+    // now we look at the the variable name and conclude if it is in Symbol table in last scope
+    Symbol *lookup_element =
+        symtable_get_local(self->symtable, definition->VariableDefinition.name);
     //  if it is in HT, has tag Variable in HT, we check the indent of the element already in HT
     //  with ours and if that is matching then there is the same instance in HT already
     if ((lookup_element != NULL) && (lookup_element->tag == Symbol_Variable)) {
@@ -492,10 +493,11 @@ int if_handling(Parser *self, AstPart condition) {
     }
 
     // enter If body
-    if (symtable_enter_scope(self->symtable) != 0) {
+    int result = symtable_enter_scope(self->symtable);
+    if (result != 0) {
         return INTERNAL_ERROR;
     }
-    int result = analyze_ast(self, &condition.If.body);
+    result = analyze_ast(self, &condition.If.body);
     // else if the same as if so i just need to call if_handling again
     symtable_leave_scope(self->symtable);
     if (result != 0) {
