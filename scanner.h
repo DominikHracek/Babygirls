@@ -76,6 +76,7 @@ typedef enum {
     T_IS_EQUAL,      ///< ==
     T_IS_NOT_EQUAL,  ///< !=
     T_ARROW,         ///< <-
+    T_UNDERSCORE,    ///< _
 
     T_COMMA,     ///< ,
     T_SEMICOLON, ///< ;
