@@ -116,7 +116,15 @@ static int parse_parameters(Parser *self, FunctionSignatureArguments *args) {
             return LEXICAL_ANALYSIS_ERROR;
         }
         DataType data_type;
-        int type_status = data_type_from_token(&type_token, &data_type);
+        int type_status;
+        // Any is allowed only as a parameter type
+        if (type_token.type == T_IDENTIFIER &&
+            strcmp(type_token.value, "Any") == 0) {
+            data_type = DataType_Any;
+            type_status = 0;
+        } else {
+            type_status = data_type_from_token(&type_token, &data_type);
+        }
         free_token(&type_token);
         if (type_status != 0) {
             free(arg_name);
@@ -216,6 +224,12 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     if (is_main) {
         Token def_token;
         self->main_found += 1;
+        Token *peeked;
+        if (peek_token(self, &peeked) == 0 && peeked->type == T_LF) {
+            Token optional_new_line;
+            next_token(self, &optional_new_line);
+            free_token(&optional_new_line);
+        }
         status = expect_keyword(self, KW_def, &def_token);
         if (status != 0) {
             return status;
@@ -309,6 +323,21 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
     }
 
     short function_indent = self->indent;
+    Token line_feed;
+    status = expect_token(self, T_LF, &line_feed);
+    if (status != 0) {
+        free_function_signature(&signature);
+        return status;
+    }
+    free_token(&line_feed);
+    Token indent_token;
+    status = expect_token(self, T_INDENT, &indent_token);
+    if (status != 0) {
+        free_function_signature(&signature);
+        return status;
+    }
+    free_token(&indent_token);
+    self->indent += 1;
     Ast body;
     status = parse_body(self, function_indent, &body);
     if (status != 0) {

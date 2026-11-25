@@ -237,10 +237,6 @@ int clone_token(const Token *token, Token **clone) {
 }
 
 int data_type_from_token(const Token *token, DataType *data_type) {
-    if (token->type == T_IDENTIFIER && strcmp(token->value, "Any") == 0) {
-        *data_type = DataType_Any;
-        return 0;
-    }
     if (token->type != T_KEY_WORD) {
         return SYNTACTIC_ANALYSIS_ERROR;
     }
