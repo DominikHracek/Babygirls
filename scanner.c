@@ -26,6 +26,7 @@ typedef enum {
     STATE_STRING_END,   ///< konec obyčejného řetězce
     STATE_STRING_ESC,   ///< za zpětným lomítkem v řetězci
     STATE_BLOCK_STRING, ///< víceřádkový řetězec """..."""
+    STATE_BLOCK_STRING_END, ///< konec víceřádkového řetězce
     STATE_DIVIDED,      ///< přečteno /
     STATE_LESS,         ///< přečteno <
     STATE_GREATER,      ///< přečteno >
@@ -549,8 +550,8 @@ static int first_next_token(Token *token) {
                     for (int i = 0; i < count - 3; i++) {
                         add_char(token, '"');
                     }
-                    token->type = T_STRING;
-                    return 0;
+                    current_state = STATE_BLOCK_STRING_END;
+                    break;
                 }
                 for (int i = 0; i < count; i++) {
                     add_char(token, '"');
@@ -558,6 +559,12 @@ static int first_next_token(Token *token) {
             } else {
                 add_char(token, (char)c); // doslova, včetně \ a LF
             }
+            break;
+
+        case STATE_BLOCK_STRING_END:
+            return_char(c);
+            token->type = T_STRING;
+            return 0;
             break;
 
             // MAT.
