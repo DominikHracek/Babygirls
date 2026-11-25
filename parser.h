@@ -556,8 +556,8 @@ int operation_from_token(const Token *token, Operation *operation);
 /**
  * @brief Převádí token na datový typ.
  *
- * Převod je založen na klíčovém slovu tokenu. `Any` není klíčové slovo,
- * takže se rozpozná podle textu identifikátoru.
+ * Převod je založen na klíčovém slovu tokenu. `Any` se touto funkcí nepřevádí,
+ * protože je povolen pouze jako typ parametru funkce.
  *
  * @param token Token k převodu
  * @param data_type Výsledný datový typ

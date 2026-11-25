@@ -41,6 +41,14 @@ int parse_while(Parser *self, AstPart *ast_part) {
         return status;
     }
     free_token(&line_feed);
+    Token indent_token;
+    status = expect_token(self, T_INDENT, &indent_token);
+    if (status != 0) {
+        free_arithmetic_part(&condition);
+        return status;
+    }
+    free_token(&indent_token);
+    self->indent += 1;
     Ast body;
     status = parse_body(self, while_indent, &body);
     if (status != 0) {
