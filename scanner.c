@@ -596,7 +596,6 @@ static int first_next_token(Token *token) {
                 token->type = T_LESS;
                 return 0;
             }
-        
             break;
 
         case STATE_GREATER:
