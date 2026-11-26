@@ -39,7 +39,7 @@ typedef struct {
             int is_main;                     /**< Non-zero for `@main` */
             char *name;                      /**< Name of the function */
             FunctionSignatureArguments args; /**< Parameters of the function */
-            DataType return_type;            /**< Data type it returns */
+            DataType *return_type;           /**< Data type it returns, NULL if inferred */
         } FunctionSignature;
 
         /** A function call */

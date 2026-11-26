@@ -492,6 +492,7 @@ int copy_function_signature_arguments(FunctionSignatureArguments *arguments,
 void free_function_signature(FunctionSignature *signature) {
     free(signature->name);
     free_function_signature_arguments(&signature->args);
+    free(signature->return_type);
 }
 
 int expect_token(Parser *self, tType type, Token *token) {
@@ -732,6 +733,13 @@ int parse(Parser *self) {
 
 int parse_import(Parser *self, AstPart *ast_part) {
     int status;
+    Token *leading;
+    while (peek_token(self, &leading) == 0 && leading->type == T_INDENT) {
+        Token indent_token;
+        next_token(self, &indent_token);
+        free_token(&indent_token);
+    }
+
     Token import_token;
     status = expect_keyword(self, KW_import, &import_token);
     if (status != 0) {

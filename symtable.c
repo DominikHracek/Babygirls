@@ -63,6 +63,7 @@ static void free_symbol(void *value) {
     case Symbol_FunctionSignature:
         free(symbol->FunctionSignature.name);
         free_function_signature_arguments(&symbol->FunctionSignature.args);
+        free(symbol->FunctionSignature.return_type);
         break;
     case Symbol_FunctionCall:
         free(symbol->FunctionCall.name);
@@ -92,7 +93,18 @@ int symbol_from_function_signature(FunctionSignature *signature, Symbol **symbol
         *symbol = NULL;
         return INTERNAL_ERROR;
     }
-    (*symbol)->FunctionSignature.return_type = signature->return_type;
+    (*symbol)->FunctionSignature.return_type = NULL;
+    if (signature->return_type != NULL) {
+        (*symbol)->FunctionSignature.return_type = malloc(sizeof(DataType));
+        if ((*symbol)->FunctionSignature.return_type == NULL) {
+            free((*symbol)->FunctionSignature.name);
+            free_function_signature_arguments(&(*symbol)->FunctionSignature.args);
+            free(*symbol);
+            *symbol = NULL;
+            return INTERNAL_ERROR;
+        }
+        *(*symbol)->FunctionSignature.return_type = *signature->return_type;
+    }
     return 0;
 }
 
@@ -157,13 +169,20 @@ static int create_builtin_function(HashTable *self, char *name, DataType *argume
     symbol->FunctionSignature.args.items = NULL;
     symbol->FunctionSignature.args.length = 0;
     symbol->FunctionSignature.args.capacity = 0;
-    symbol->FunctionSignature.return_type = return_type;
+    symbol->FunctionSignature.return_type = NULL;
     symbol->FunctionSignature.name = strdup(name);
     if (symbol->FunctionSignature.name == NULL) {
         fprintf(stderr, "out of memory\n");
         free_symbol(symbol);
         return INTERNAL_ERROR;
     }
+    symbol->FunctionSignature.return_type = malloc(sizeof(DataType));
+    if (symbol->FunctionSignature.return_type == NULL) {
+        fprintf(stderr, "out of memory\n");
+        free_symbol(symbol);
+        return INTERNAL_ERROR;
+    }
+    *symbol->FunctionSignature.return_type = return_type;
 
     // create a vector with all the arguments with their data types set.
     // note that the name is not important here as we only care about the data

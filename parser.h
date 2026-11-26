@@ -64,7 +64,8 @@ typedef struct {
     int is_main;                     /**< Nenulová hodnota pro funkci `@main` */
     char *name;                      /**< Název funkce */
     FunctionSignatureArguments args; /**< Parametry funkce */
-    DataType return_type;            /**< Datový typ, který funkce vrací */
+    DataType *return_type; /**< Datový typ, který funkce vrací alokovaný na
+                              heapu, NULL pokud se má odvodit */
 } FunctionSignature;
 
 /**

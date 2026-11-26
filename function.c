@@ -175,19 +175,20 @@ static int parse_parameters(Parser *self, FunctionSignatureArguments *args) {
  * Jde buď o `: DataType =`, nebo pouze o `=` kdy funkce vrací Unit
  *
  * @param self Parser
- * @param return_type Sestavený return typ
+ * @param return_type Sestavený return typ alokovaný na heapu, NULL pokud
+ * se má odvodit (chybí `: DataType`)
  * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR nebo SYNTACTIC_ANALYSIS_ERROR
  * v případě chyby
  */
-static int parse_return_type(Parser *self, DataType *return_type) {
+static int parse_return_type(Parser *self, DataType **return_type) {
     int status;
+    *return_type = NULL;
     Token next;
     if (next_token(self, &next) != 0) {
         return LEXICAL_ANALYSIS_ERROR;
     }
     if (next.type == T_EOF) {
         free_token(&next);
-        *return_type = DataType_Unit;
     } else if (next.type == T_COLON) {
         free_token(&next);
 
@@ -208,10 +209,13 @@ static int parse_return_type(Parser *self, DataType *return_type) {
             return status;
         }
         free_token(&equal);
-        *return_type = data_type;
+        *return_type = malloc(sizeof(DataType));
+        if (*return_type == NULL) {
+            return INTERNAL_ERROR;
+        }
+        **return_type = data_type;
     } else if (next.type == T_EQUALS) {
         free_token(&next);
-        *return_type = DataType_Unit;
     } else {
         free_token(&next);
         return SYNTACTIC_ANALYSIS_ERROR;
@@ -267,7 +271,7 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         return status;
     }
 
-    DataType return_type;
+    DataType *return_type;
     status = parse_return_type(self, &return_type);
     if (status != 0) {
         free_function_signature_arguments(&args);
