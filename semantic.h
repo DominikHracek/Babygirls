@@ -20,7 +20,8 @@ extern int main_count;
  */
 int function_handling(Parser *self, AstPart function);
 /**
- * @brief Zkontroluje definici proměnné (`val` nebo `var`) a vloží ji do tabulky symbolů.
+ * @brief Zkontroluje definici proměnné (`val` nebo `var`) a vloží ji do tabulky
+ * symbolů.
  */
 int variable_definition_handling(Parser *self, StatementLeftSide *definition,
                                  DataType rightside_datatype);
@@ -36,13 +37,16 @@ int variable_identifier_handling(Parser *self, StatementLeftSide *identication,
 /**
  * @brief Určí datový typ výrazu a zkontroluje jeho sémantickou správnost.
  */
-int expression_type(Parser *self, ArithmeticPart *arithmetic, DataType *rightside_datatype);
+int expression_type(Parser *self, ArithmeticPart *arithmetic,
+                    DataType *rightside_datatype);
 /**
- * @brief Zkontroluje jeden příkaz: výraz na pravé straně a případně definici či přiřazení.
+ * @brief Zkontroluje jeden příkaz: výraz na pravé straně a případně definici či
+ * přiřazení.
  */
 int statement_handling(Parser *self, AstPart statement);
 /**
- * @brief Zkontroluje cyklus `while`: podmínku a tělo cyklu.
+ * @brief Rekursivne zkontroluje AST. A to at uz cele (s importem a funkcemi)
+ * nebo jako cast AST (napriklad telo funkce nebo if statementu)
  */
 int analyze_ast(Parser *self, Ast *ast);
 /**
@@ -56,7 +60,8 @@ int compare_datatypes(DataType left_side_target, DataType right_side_value);
 /**
  * @brief Ověří, zda lze dva operandy použít společně v jedné operaci.
  */
-int operation_datatype_check(DataType left_side_target, DataType right_side_value);
+int operation_datatype_check(DataType left_side_target,
+                             DataType right_side_value);
 /**
  * @brief Zjistí, zda blok končí příkazem `return` na všech cestách.
  */
