@@ -415,19 +415,6 @@ static int reduce(Stack *stack) {
         Operation operation = stack->items[--stack->length].Operation.operation;
         if (stack->length < 1 ||
             stack->items[stack->length - 1].tag != StackItem_NonTerminal) {
-            // `-` v pozici operandu s číselným literálem je záporný literál
-            if (operation == Operation_Subtraction &&
-                (item.NonTerminal.part.tag == ArithmeticPart_Int ||
-                 item.NonTerminal.part.tag == ArithmeticPart_Double)) {
-                if (item.NonTerminal.part.tag == ArithmeticPart_Int) {
-                    item.NonTerminal.part.Int.value =
-                        -item.NonTerminal.part.Int.value;
-                } else {
-                    item.NonTerminal.part.Double.value =
-                        -item.NonTerminal.part.Double.value;
-                }
-                break;
-            }
             free_arithmetic_part(&item.NonTerminal.part);
             return SYNTACTIC_ANALYSIS_ERROR;
         }
@@ -636,6 +623,45 @@ int parse_body(Parser *self, short closing_indent, Ast *body) {
     return 0;
 }
 
+/**
+ * @brief Sestaví záporný číselný literál
+ *
+ * Token `-` v pozici operandu musí následovat celé nebo desetinné číslo
+ *
+ * @param self Parser
+ * @param arithmetic_part Sestavený literál
+ * @return 0 při úspěchu, LEXICAL_ANALYSIS_ERROR, SYNTACTIC_ANALYSIS_ERROR
+ * nebo INTERNAL_ERROR v případě chyby
+ */
+static int parse_negative_literal(Parser *self,
+                                 ArithmeticPart *arithmetic_part) {
+    int status;
+    Token minus;
+    if (next_token(self, &minus) != 0) {
+        return LEXICAL_ANALYSIS_ERROR;
+    }
+    free_token(&minus);
+    Token literal;
+    if (next_token(self, &literal) != 0) {
+        return LEXICAL_ANALYSIS_ERROR;
+    }
+    if (literal.type != T_INTEGER && literal.type != T_DOUBLE) {
+        free_token(&literal);
+        return SYNTACTIC_ANALYSIS_ERROR;
+    }
+    status = parse_operand(self, &literal, arithmetic_part);
+    free_token(&literal);
+    if (status != 0) {
+        return status;
+    }
+    if (arithmetic_part->tag == ArithmeticPart_Int) {
+        arithmetic_part->Int.value = -arithmetic_part->Int.value;
+    } else {
+        arithmetic_part->Double.value = -arithmetic_part->Double.value;
+    }
+    return 0;
+}
+
 int parse_arithmetics(Parser *self, char *precalculated_left_side,
                       int (*breaking_token_condition)(Token *),
                       ArithmeticPart *arithmetic_part) {
@@ -684,6 +710,26 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
         } else if (terminal_from_token(peeked, &incoming) != 0) {
             free_stack(&stack);
             return SYNTACTIC_ANALYSIS_ERROR;
+        }
+        // `-` v pozici operandu je znaménko čísla, ne binární operace
+        if (peeked->type == T_MINUS &&
+            (stack.length == 0 ||
+             stack.items[stack.length - 1].tag == StackItem_Operation ||
+             stack.items[stack.length - 1].tag == StackItem_Bang ||
+             stack.items[stack.length - 1].tag == StackItem_OpenParen)) {
+            StackItem item;
+            item.tag = StackItem_Identifier;
+            status = parse_negative_literal(self, &item.Identifier.part);
+            if (status != 0) {
+                free_stack(&stack);
+                return status;
+            }
+            if (stack_push(&stack, item) != 0) {
+                free_stack_item(&item);
+                free_stack(&stack);
+                return INTERNAL_ERROR;
+            }
+            continue;
         }
         Terminal top = Terminal_Dollar;
         for (long i = stack.length - 1; i >= 0; i--) {
