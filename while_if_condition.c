@@ -634,7 +634,7 @@ int parse_body(Parser *self, short closing_indent, Ast *body) {
  * nebo INTERNAL_ERROR v případě chyby
  */
 static int parse_negative_literal(Parser *self,
-                                 ArithmeticPart *arithmetic_part) {
+                                  ArithmeticPart *arithmetic_part) {
     int status;
     Token minus;
     if (next_token(self, &minus) != 0) {
@@ -914,7 +914,8 @@ static int parse_operand(Parser *self, Token *token,
                          peeked->type != T_IDENTIFIER &&
                          peeked->type != T_INTEGER &&
                          peeked->type != T_DOUBLE && peeked->type != T_STRING &&
-                         peeked->type != T_LEFT_PAREN)) {
+                         peeked->type != T_LEFT_PAREN &&
+                         peeked->type != T_MINUS && peeked->type != T_BANG)) {
                         free_arithmetic_part(arg);
                         free(arg);
                         free_function_call_arguments(&args);
