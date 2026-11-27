@@ -132,9 +132,16 @@ static int parse_parameters(Parser *self, FunctionSignatureArguments *args) {
         }
 
         Token *peeked;
-        if (peek_token(self, &peeked) == 0 && peeked->type == T_RIGHT_PAREN) {
+        if (peek_token(self, &peeked) != 0) {
+            free(arg_name);
+            return LEXICAL_ANALYSIS_ERROR;
+        }
+        if (peeked->type == T_RIGHT_PAREN) {
             Token close_paren;
-            next_token(self, &close_paren);
+            if (next_token(self, &close_paren) != 0) {
+                free(arg_name);
+                return LEXICAL_ANALYSIS_ERROR;
+            }
             free_token(&close_paren);
             if (push_argument(args, arg_name, data_type) != 0) {
                 return INTERNAL_ERROR;
@@ -229,9 +236,14 @@ int parse_function(Parser *self, int is_main, AstPart *ast_part) {
         Token def_token;
         self->main_found += 1;
         Token *peeked;
-        if (peek_token(self, &peeked) == 0 && peeked->type == T_LF) {
+        if (peek_token(self, &peeked) != 0) {
+            return LEXICAL_ANALYSIS_ERROR;
+        }
+        if (peeked->type == T_LF) {
             Token optional_new_line;
-            next_token(self, &optional_new_line);
+            if (next_token(self, &optional_new_line) != 0) {
+                return LEXICAL_ANALYSIS_ERROR;
+            }
             free_token(&optional_new_line);
         }
         status = expect_keyword(self, KW_def, &def_token);

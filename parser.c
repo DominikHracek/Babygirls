@@ -520,11 +520,16 @@ int expect_keyword(Parser *self, tKeyword keyword, Token *token) {
 int read_data_type(Parser *self, DataType **data_type) {
     *data_type = NULL;
     Token *peeked;
-    if (peek_token(self, &peeked) != 0 || peeked->type != T_COLON) {
+    if (peek_token(self, &peeked) != 0) {
+        return LEXICAL_ANALYSIS_ERROR;
+    }
+    if (peeked->type != T_COLON) {
         return 0;
     }
     Token colon;
-    next_token(self, &colon);
+    if (next_token(self, &colon) != 0) {
+        return LEXICAL_ANALYSIS_ERROR;
+    }
     free_token(&colon);
 
     Token type_token;
@@ -647,7 +652,9 @@ static int expect_line_end(Parser *self) {
     }
     if (peeked->type == T_LF) {
         Token end_of_statement;
-        next_token(self, &end_of_statement);
+        if (next_token(self, &end_of_statement) != 0) {
+            return LEXICAL_ANALYSIS_ERROR;
+        }
         free_token(&end_of_statement);
     }
     return 0;
@@ -734,10 +741,18 @@ int parse(Parser *self) {
 int parse_import(Parser *self, AstPart *ast_part) {
     int status;
     Token *leading;
-    while (peek_token(self, &leading) == 0 && leading->type == T_INDENT) {
+    if (peek_token(self, &leading) != 0) {
+        return LEXICAL_ANALYSIS_ERROR;
+    }
+    while (leading->type == T_INDENT) {
         Token indent_token;
-        next_token(self, &indent_token);
+        if (next_token(self, &indent_token) != 0) {
+            return LEXICAL_ANALYSIS_ERROR;
+        }
         free_token(&indent_token);
+        if (peek_token(self, &leading) != 0) {
+            return LEXICAL_ANALYSIS_ERROR;
+        }
     }
 
     Token import_token;

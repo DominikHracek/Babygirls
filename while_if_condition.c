@@ -501,9 +501,14 @@ static int parse_body_part(Parser *self, Token *next, AstPart *ast_part) {
         return 0;
     case T_LEFT_PAREN: {
         Token *peeked;
-        if (peek_token(self, &peeked) == 0 && peeked->type == T_RIGHT_PAREN) {
+        if (peek_token(self, &peeked) != 0) {
+            return LEXICAL_ANALYSIS_ERROR;
+        }
+        if (peeked->type == T_RIGHT_PAREN) {
             Token close_paren;
-            next_token(self, &close_paren);
+            if (next_token(self, &close_paren) != 0) {
+                return LEXICAL_ANALYSIS_ERROR;
+            }
             free_token(&close_paren);
             ast_part->tag = Statement;
             ast_part->Statement.left_side = NULL;
@@ -527,8 +532,10 @@ static int parse_body_part(Parser *self, Token *next, AstPart *ast_part) {
             ast_part->tag = Return;
             // samostatný return vrací ()
             Token *peeked;
-            if (peek_token(self, &peeked) == 0 &&
-                (peeked->type == T_LF || peeked->type == T_SEMICOLON)) {
+            if (peek_token(self, &peeked) != 0) {
+                return LEXICAL_ANALYSIS_ERROR;
+            }
+            if (peeked->type == T_LF || peeked->type == T_SEMICOLON) {
                 ast_part->Return.expression.tag = ArithmeticPart_Unit;
                 return 0;
             }
@@ -559,22 +566,34 @@ int parse_body(Parser *self, short closing_indent, Ast *body) {
     body->capacity = 0;
 
     Token *peeked;
-    if (peek_token(self, &peeked) == 0 &&
-        (peeked->type == T_LF || peeked->type == T_SEMICOLON)) {
+    if (peek_token(self, &peeked) != 0) {
+        free_ast_vec(body);
+        return LEXICAL_ANALYSIS_ERROR;
+    }
+    if (peeked->type == T_LF || peeked->type == T_SEMICOLON) {
         Token end_of_statement;
-        next_token(self, &end_of_statement);
+        if (next_token(self, &end_of_statement) != 0) {
+            free_ast_vec(body);
+            return LEXICAL_ANALYSIS_ERROR;
+        }
         free_token(&end_of_statement);
     }
-    while (peek_token(self, &peeked) == 0 &&
-           (peeked->type == T_INDENT || peeked->type == T_DEDENT)) {
+    while (peeked->type == T_INDENT || peeked->type == T_DEDENT) {
         Token indent_token;
-        next_token(self, &indent_token);
+        if (next_token(self, &indent_token) != 0) {
+            free_ast_vec(body);
+            return LEXICAL_ANALYSIS_ERROR;
+        }
         if (indent_token.type == T_INDENT) {
             self->indent += 1;
         } else {
             self->indent -= 1;
         }
         free_token(&indent_token);
+        if (peek_token(self, &peeked) != 0) {
+            free_ast_vec(body);
+            return LEXICAL_ANALYSIS_ERROR;
+        }
     }
 
     while (self->indent > closing_indent) {
@@ -690,10 +709,16 @@ int parse_arithmetics(Parser *self, char *precalculated_left_side,
             switch (incoming) {
             case Terminal_OpenParen: {
                 Token *after_open_peeked;
-                if (peek_token(self, &after_open_peeked) == 0 &&
-                    after_open_peeked->type == T_RIGHT_PAREN) {
+                if (peek_token(self, &after_open_peeked) != 0) {
+                    free_stack(&stack);
+                    return LEXICAL_ANALYSIS_ERROR;
+                }
+                if (after_open_peeked->type == T_RIGHT_PAREN) {
                     Token close_paren;
-                    next_token(self, &close_paren);
+                    if (next_token(self, &close_paren) != 0) {
+                        free_stack(&stack);
+                        return LEXICAL_ANALYSIS_ERROR;
+                    }
                     free_token(&close_paren);
                     item.tag = StackItem_Identifier;
                     item.Identifier.part.tag = ArithmeticPart_Unit;
@@ -783,15 +808,26 @@ static int parse_operand(Parser *self, Token *token,
             return 0;
         }
         Token *peeked;
-        if (peek_token(self, &peeked) == 0 && peeked->type == T_LEFT_PAREN) {
+        if (peek_token(self, &peeked) != 0) {
+            return LEXICAL_ANALYSIS_ERROR;
+        }
+        if (peeked->type == T_LEFT_PAREN) {
             Token open_paren;
-            next_token(self, &open_paren);
+            if (next_token(self, &open_paren) != 0) {
+                return LEXICAL_ANALYSIS_ERROR;
+            }
             free_token(&open_paren);
 
             FunctionCallArguments args = {
                 .items = NULL, .length = 0, .capacity = 0};
-            while (peek_token(self, &peeked) == 0 && peeked->type != T_EOF &&
-                   peeked->type != T_RIGHT_PAREN) {
+            while (1) {
+                if (peek_token(self, &peeked) != 0) {
+                    free_function_call_arguments(&args);
+                    return LEXICAL_ANALYSIS_ERROR;
+                }
+                if (peeked->type == T_EOF || peeked->type == T_RIGHT_PAREN) {
+                    break;
+                }
                 ArithmeticPart *arg = malloc(sizeof(ArithmeticPart));
                 if (arg == NULL) {
                     free_function_call_arguments(&args);
@@ -804,9 +840,20 @@ static int parse_operand(Parser *self, Token *token,
                     free_function_call_arguments(&args);
                     return status;
                 }
-                if (peek_token(self, &peeked) == 0 && peeked->type == T_COMMA) {
+                if (peek_token(self, &peeked) != 0) {
+                    free_arithmetic_part(arg);
+                    free(arg);
+                    free_function_call_arguments(&args);
+                    return LEXICAL_ANALYSIS_ERROR;
+                }
+                if (peeked->type == T_COMMA) {
                     Token comma;
-                    next_token(self, &comma);
+                    if (next_token(self, &comma) != 0) {
+                        free_arithmetic_part(arg);
+                        free(arg);
+                        free_function_call_arguments(&args);
+                        return LEXICAL_ANALYSIS_ERROR;
+                    }
                     int comma_line = comma.line;
                     free_token(&comma);
                     if (peek_token(self, &peeked) != 0) {
@@ -848,9 +895,11 @@ static int parse_operand(Parser *self, Token *token,
                 }
             }
             Token close_paren_end_of_args;
-            if (next_token(self, &close_paren_end_of_args) == 0) {
-                free_token(&close_paren_end_of_args);
+            if (next_token(self, &close_paren_end_of_args) != 0) {
+                free_function_call_arguments(&args);
+                return LEXICAL_ANALYSIS_ERROR;
             }
+            free_token(&close_paren_end_of_args);
             arithmetic_part->tag = ArithmeticPart_FunctionCall;
             arithmetic_part->FunctionCall.name = strdup(token->value);
             if (arithmetic_part->FunctionCall.name == NULL) {

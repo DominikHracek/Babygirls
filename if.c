@@ -35,12 +35,16 @@ static int parse_else(Parser *self, Else **else_statement) {
     int status;
     *else_statement = NULL;
     Token *peeked;
-    if (peek_token(self, &peeked) != 0 || peeked->type != T_KEY_WORD ||
-        peeked->keyword != KW_else) {
+    if (peek_token(self, &peeked) != 0) {
+        return LEXICAL_ANALYSIS_ERROR;
+    }
+    if (peeked->type != T_KEY_WORD || peeked->keyword != KW_else) {
         return 0;
     }
     Token else_token;
-    next_token(self, &else_token);
+    if (next_token(self, &else_token) != 0) {
+        return LEXICAL_ANALYSIS_ERROR;
+    }
     free_token(&else_token);
 
     Else *new_else = malloc(sizeof(Else));
@@ -48,10 +52,16 @@ static int parse_else(Parser *self, Else **else_statement) {
         fprintf(stderr, "out of memory\n");
         return INTERNAL_ERROR;
     }
-    if (peek_token(self, &peeked) == 0 && peeked->type == T_KEY_WORD &&
-        peeked->keyword == KW_if) {
+    if (peek_token(self, &peeked) != 0) {
+        free(new_else);
+        return LEXICAL_ANALYSIS_ERROR;
+    }
+    if (peeked->type == T_KEY_WORD && peeked->keyword == KW_if) {
         Token if_token;
-        next_token(self, &if_token);
+        if (next_token(self, &if_token) != 0) {
+            free(new_else);
+            return LEXICAL_ANALYSIS_ERROR;
+        }
         free_token(&if_token);
 
         IfStatement *if_statement = malloc(sizeof(IfStatement));
@@ -141,18 +151,31 @@ int parse_if(Parser *self, IfStatement *if_statement) {
         return SYNTACTIC_ANALYSIS_ERROR;
     }
     Token *peeked;
-    while (peek_token(self, &peeked) == 0 &&
-           (peeked->type == T_INDENT || peeked->type == T_DEDENT)) {
+    if (peek_token(self, &peeked) != 0) {
+        free_ast_vec(&body);
+        free_arithmetic_part(&condition);
+        return LEXICAL_ANALYSIS_ERROR;
+    }
+    while (peeked->type == T_INDENT || peeked->type == T_DEDENT) {
         Token else_indent;
-        next_token(self, &else_indent);
+        if (next_token(self, &else_indent) != 0) {
+            free_ast_vec(&body);
+            free_arithmetic_part(&condition);
+            return LEXICAL_ANALYSIS_ERROR;
+        }
         if (else_indent.type == T_INDENT) {
             self->indent += 1;
         } else {
             self->indent -= 1;
         }
         free_token(&else_indent);
+        if (peek_token(self, &peeked) != 0) {
+            free_ast_vec(&body);
+            free_arithmetic_part(&condition);
+            return LEXICAL_ANALYSIS_ERROR;
+        }
     }
-    if (peek_token(self, &peeked) == 0 && peeked->type == T_KEY_WORD &&
+    if (peeked->type == T_KEY_WORD &&
         peeked->keyword == KW_else && self->indent != if_indent) {
         free_ast_vec(&body);
         free_arithmetic_part(&condition);
