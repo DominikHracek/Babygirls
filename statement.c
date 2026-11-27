@@ -107,7 +107,9 @@ int parse_statement(Parser *self, StatementBeginning statement_beginning,
         }
         if (peek_status == 0 && peeked->type == T_EQUALS) {
             Token equal_sign;
-            next_token(self, &equal_sign);
+            if (next_token(self, &equal_sign) != 0) {
+                return LEXICAL_ANALYSIS_ERROR;
+            }
             free_token(&equal_sign);
             left_side = malloc(sizeof(StatementLeftSide));
             if (left_side == NULL) {
