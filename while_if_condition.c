@@ -1,3 +1,14 @@
+// LLM Prompt pro precedenční tabulku
+//
+// explain the concepts then so that i understand what and how to rewrite it.
+// Explain it thoroughly. use visuals if wanted to explain it better, even
+// whatever this UI is capable of, it should be possible to create some
+// interactive visuals here
+//
+// Po dlouhe dobe nechapani
+//
+// Give me a PoC of the impl so that i understand how it's meant to be impl'd
+
 // strdup pro praci s clang misto gcc
 #define _POSIX_C_SOURCE 200809L
 
